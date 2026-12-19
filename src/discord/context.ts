@@ -44,7 +44,10 @@ export async function countEligibleVoters(
   excludedUserIds: string[],
 ): Promise<number> {
   if (!guild) return 0;
-  const members = await guild.members.fetch();
+  const members =
+    guild.members.cache.size >= guild.memberCount
+      ? guild.members.cache
+      : await guild.members.fetch();
   const excluded = new Set(excludedUserIds);
   let count = 0;
   for (const member of members.values()) {

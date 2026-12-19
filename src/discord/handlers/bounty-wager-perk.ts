@@ -266,7 +266,9 @@ export async function handlePerkCommand(
   let targetIsOwner: boolean | undefined;
   if (targetUser && interaction.guild) {
     try {
-      const member = await interaction.guild.members.fetch(targetUser.id);
+      const member =
+        interaction.guild.members.cache.get(targetUser.id) ??
+        (await interaction.guild.members.fetch(targetUser.id));
       targetIsOwner = member.id === interaction.guild.ownerId;
       targetManageable = member.manageable;
     } catch {
@@ -360,14 +362,16 @@ export async function handlePerkNicknameModal(
     return;
   }
 
+  await interaction.deferReply();
+
   const guild = interaction.guild ?? (await ctx.client.guilds.fetch(ctx.env.guildId));
   let targetMember;
   try {
-    targetMember = await guild.members.fetch(targetUserId);
+    targetMember =
+      guild.members.cache.get(targetUserId) ?? (await guild.members.fetch(targetUserId));
   } catch {
-    await interaction.reply({
+    await interaction.editReply({
       content: 'Target member is no longer in the server.',
-      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -383,7 +387,7 @@ export async function handlePerkNicknameModal(
     targetIsOwner,
   });
   if (!pre.ok) {
-    await interaction.reply({ content: pre.message, flags: MessageFlags.Ephemeral });
+    await interaction.editReply({ content: pre.message });
     return;
   }
 
@@ -400,9 +404,8 @@ export async function handlePerkNicknameModal(
       targetUserId,
       error: err instanceof Error ? err.message : String(err),
     });
-    await interaction.reply({
+    await interaction.editReply({
       content: 'Discord rejected the nickname change (check bot permissions / role hierarchy). No tokens were burned.',
-      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -424,7 +427,7 @@ export async function handlePerkNicknameModal(
     } catch {
       // ignore rollback failure
     }
-    await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+    await interaction.editReply({ content: res.message });
     return;
   }
 
@@ -435,7 +438,7 @@ export async function handlePerkNicknameModal(
     cost: res.data.cost,
   });
 
-  await interaction.reply({
+  await interaction.editReply({
     content: `<@${interaction.user.id}> burned **${res.data.cost}** token(s) to rename <@${targetUserId}> to **${newNick}** for 7 days!`,
   });
 

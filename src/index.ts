@@ -1,3 +1,4 @@
+import dns from 'node:dns';
 import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { ECONOMY, loadEnvConfig, loadPerks } from './config.js';
 import { openDatabase } from './db/database.js';
@@ -15,6 +16,8 @@ import { DiscordLedgerPoster } from './discord/ledger.js';
 import { routeInteraction } from './discord/router.js';
 import { runBackgroundTick } from './discord/tick-runner.js';
 import { deployGuildCommands } from './deploy-commands.js';
+
+dns.setDefaultResultOrder('ipv4first');
 
 async function main(): Promise<void> {
   const env = loadEnvConfig();
@@ -46,6 +49,7 @@ async function main(): Promise<void> {
   // Only Guilds + GuildMembers intents (no MessageContent intent)
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+    rest: { timeout: 20_000 },
   });
 
   const ledger = new DiscordLedgerPoster(client, env.ledgerChannelId, ECONOMY);
@@ -71,6 +75,16 @@ async function main(): Promise<void> {
 
   client.once(Events.ClientReady, async (readyClient) => {
     logger.info('bot_ready', { tag: readyClient.user.tag, guildId: env.guildId });
+
+    try {
+      const guild = await readyClient.guilds.fetch(env.guildId);
+      await guild.members.fetch();
+      logger.info('guild_members_cached', { count: guild.members.cache.size });
+    } catch (err) {
+      logger.warn('guild_members_cache_warm_failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
 
     try {
       await deployGuildCommands({

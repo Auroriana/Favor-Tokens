@@ -66,6 +66,8 @@ export async function handleRequestCommand(
   });
 
   if (isPrivate) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
     const dmEmbed = buildTradeEmbed(trade, true);
     const dmRows = buildTradeButtons(trade, target.id);
     const dmRes = await trySendDm(ctx.client, ctx.economy, target.id, {
@@ -76,11 +78,10 @@ export async function handleRequestCommand(
 
     if (dmRes.ok && dmRes.messageId) {
       ctx.trades.setMessageIds(trade.id, { dmMessageId: dmRes.messageId });
-      await interaction.reply({
+      await interaction.editReply({
         content:
           `Private Favor #${trade.id} sent to <@${target.id}> via DM and added to their \`/favor inbox\` (${amount} token(s) locked in escrow).\n` +
           `⚠️ **Privacy note:** Private favors are hidden from the public ledger, but if disputed, task details and parties are revealed to eligible voters.`,
-        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -92,14 +93,13 @@ export async function handleRequestCommand(
         .setLabel('Switch to Public')
         .setStyle(ButtonStyle.Primary),
     );
-    await interaction.reply({
+    await interaction.editReply({
       content:
         `Private Favor #${trade.id} created (${amount} token(s) locked in escrow), and placed in <@${target.id}>'s \`/favor inbox\`, ` +
         `but I could not DM them (${dmRes.cannotDm ? 'their DMs are closed — Discord error 50007' : 'DM delivery failed'}).\n` +
         `You can switch this favor to public below, or let them know to check \`/favor inbox\`.\n` +
         `⚠️ **Privacy note:** If a private favor is disputed, details are revealed to eligible voters.`,
       components: [switchRow],
-      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -190,6 +190,8 @@ export async function handleSetupCommand(
   interaction: ChatInputCommandInteraction,
   ctx: BotContext,
 ): Promise<void> {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
   const user = ctx.economy.ensureUser(interaction.user.id);
   const dmRes = await trySendDm(
     ctx.client,
@@ -212,11 +214,10 @@ export async function handleSetupCommand(
     ? 'Test DM delivered! Your DM status is recorded as **enabled**.'
     : 'Could not deliver a test DM (your DMs appear disabled for this server). Your DM status is recorded as **disabled** — you can still manage everything via `/favor inbox`.';
 
-  await interaction.reply({
+  await interaction.editReply({
     content:
       `${statusMsg}\n` +
       `Balance: **${refreshed.balance}** token(s) | Nickname perk opt-out: **${refreshed.nickname_opt_out ? 'Opted Out' : 'Allowed'}**`,
     components: [row],
-    flags: MessageFlags.Ephemeral,
   });
 }
