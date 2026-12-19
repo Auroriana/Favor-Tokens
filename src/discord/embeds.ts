@@ -11,6 +11,7 @@ import { WagerRow } from '../services/wagers.js';
 import { VoteRow } from '../services/votes.js';
 import { getAvailableBalance, isLockedOut, UserRow } from '../services/economy.js';
 import { buildCustomId } from './custom-ids.js';
+import { DEFAULT_EMOJIS, EmojiPalette } from './emojis.js';
 import { THEME, tokensText } from './theme.js';
 
 export type HelpTab = 'basics' | 'deals' | 'perks' | 'rules';
@@ -81,8 +82,12 @@ export function formatTradeStatus(trade: TradeRow): string {
   }
 }
 
-export function buildTradeEmbed(trade: TradeRow, includePrivateWarning = false): EmbedBuilder {
-  const icon = trade.kind === 'bounty' ? '🫧' : trade.is_private ? '🌙' : '✦';
+export function buildTradeEmbed(
+  trade: TradeRow,
+  includePrivateWarning = false,
+  e: EmojiPalette = DEFAULT_EMOJIS,
+): EmbedBuilder {
+  const icon = trade.kind === 'bounty' ? e.whale : trade.is_private ? e.butterfly : e.star;
   const kindLabel =
     trade.kind === 'bounty'
       ? `bounty #${trade.id}`
@@ -95,17 +100,17 @@ export function buildTradeEmbed(trade: TradeRow, includePrivateWarning = false):
     `<@${trade.requestor_id}> → ${targetText}  ·  **${tokensText(trade.amount)}**`,
     `> ${trade.description}`,
     '',
-    `╰ ✦ **status:** \`${formatTradeStatus(trade)}\``,
+    `╰ ${e.star} **status:** \`${formatTradeStatus(trade)}\``,
   ];
 
   if (trade.status === 'accepted') {
     const reqMark = trade.requestor_confirmed_start ? '✓ ready' : '○ waiting';
     const accMark = trade.acceptor_confirmed_start ? '✓ ready' : '○ waiting';
-    lines.push(`╰ ✦ **start check:** requestor \`${reqMark}\` · helper \`${accMark}\``);
+    lines.push(`╰ ${e.star} **start check:** requestor \`${reqMark}\` · helper \`${accMark}\``);
   }
 
   if (trade.expires_at) {
-    lines.push(`╰ ✦ **timer:** ${formatDiscordTimestamp(trade.expires_at, 'R')}`);
+    lines.push(`╰ ${e.wing} **timer:** ${formatDiscordTimestamp(trade.expires_at, 'R')}`);
   }
 
   const embed = new EmbedBuilder()
@@ -262,30 +267,33 @@ function wagerColor(status: WagerRow['status']): number {
   }
 }
 
-export function buildWagerEmbed(wager: WagerRow): EmbedBuilder {
+export function buildWagerEmbed(
+  wager: WagerRow,
+  e: EmojiPalette = DEFAULT_EMOJIS,
+): EmbedBuilder {
   const statusLabel = wager.status.replace(/_/g, ' ');
   const lines: string[] = [
     `<@${wager.creator_id}> vs <@${wager.opponent_id}>  ·  **${tokensText(wager.amount)}** each *(pot: ${wager.amount * 2})*`,
     `> ${wager.description}`,
     '',
-    `╰ ✦ **status:** \`${statusLabel}\``,
+    `╰ ${e.star} **status:** \`${statusLabel}\``,
   ];
 
   if (wager.reported_winner_id && wager.status === 'winner_reported') {
     lines.push(
-      `╰ ✦ **reported winner:** <@${wager.reported_winner_id}> *(by <@${wager.reported_by_id}>)*`,
+      `╰ ${e.wing} **reported winner:** <@${wager.reported_winner_id}> *(by <@${wager.reported_by_id}>)*`,
     );
   }
   if (wager.winner_id) {
-    lines.push(`╰ ✦ **winner:** <@${wager.winner_id}> 🏆`);
+    lines.push(`╰ ${e.heart} **winner:** <@${wager.winner_id}>`);
   }
   if (wager.expires_at) {
-    lines.push(`╰ ✦ **timer:** ${formatDiscordTimestamp(wager.expires_at, 'R')}`);
+    lines.push(`╰ ${e.wing} **timer:** ${formatDiscordTimestamp(wager.expires_at, 'R')}`);
   }
 
   return new EmbedBuilder()
     .setColor(wagerColor(wager.status))
-    .setTitle(`⚔️ wager #${wager.id} · ${wager.amount * 2} token pot`)
+    .setTitle(`${e.wing} wager #${wager.id} · ${wager.amount * 2} token pot`)
     .setDescription(lines.join('\n'));
 }
 
@@ -360,6 +368,7 @@ export function buildVoteEmbed(
   total: number,
   context: { trade?: TradeRow; wager?: WagerRow } = {},
   cfg: EconomyConfig = ECONOMY,
+  e: EmojiPalette = DEFAULT_EMOJIS,
 ): EmbedBuilder {
   const isOpen = vote.status === 'open';
   const color = isOpen
@@ -378,11 +387,11 @@ export function buildVoteEmbed(
       `<@${vote.proposer_id}> nominated <@${vote.beneficiary_id}> for **+${cfg.BONUS_AMOUNT} token**`,
       `> ${vote.reason ?? '-'}`,
       '',
-      `╰ ✦ **votes:** yes **${counts['yes'] ?? 0}** · no **${counts['no'] ?? 0}** *(need ${cfg.VOTE_QUORUM}+ total)*`,
-      `╰ ✦ **status:** \`${statusTag}\``,
+      `╰ ${e.star} **votes:** yes **${counts['yes'] ?? 0}** · no **${counts['no'] ?? 0}** *(need ${cfg.VOTE_QUORUM}+ total)*`,
+      `╰ ${e.star} **status:** \`${statusTag}\``,
     ];
-    if (isOpen) lines.push(`╰ ✦ **closes:** ${formatDiscordTimestamp(vote.expires_at, 'R')}`);
-    embed.setTitle(`🩵 group bonus vote #${vote.id}`).setDescription(lines.join('\n'));
+    if (isOpen) lines.push(`╰ ${e.wing} **closes:** ${formatDiscordTimestamp(vote.expires_at, 'R')}`);
+    embed.setTitle(`${e.heart} group bonus vote #${vote.id}`).setDescription(lines.join('\n'));
   } else if (vote.vote_type === 'trade_dispute') {
     const isPrivate = context.trade?.is_private === 1;
     const lines: string[] = [];
@@ -399,12 +408,12 @@ export function buildVoteEmbed(
     }
     lines.push(
       '',
-      `╰ ✦ **votes:** completed **${counts['completed'] ?? 0}** · flaked **${counts['flaked'] ?? 0}** · void **${counts['void'] ?? 0}** *(need ${cfg.VOTE_QUORUM}+)*`,
-      `╰ ✦ **status:** \`${statusTag}\``,
+      `╰ ${e.star} **votes:** completed **${counts['completed'] ?? 0}** · flaked **${counts['flaked'] ?? 0}** · void **${counts['void'] ?? 0}** *(need ${cfg.VOTE_QUORUM}+)*`,
+      `╰ ${e.star} **status:** \`${statusTag}\``,
     );
-    if (isOpen) lines.push(`╰ ✦ **closes:** ${formatDiscordTimestamp(vote.expires_at, 'R')}`);
+    if (isOpen) lines.push(`╰ ${e.wing} **closes:** ${formatDiscordTimestamp(vote.expires_at, 'R')}`);
     embed
-      .setTitle(`🗳️ dispute vote #${vote.id} · ${isPrivate ? 'private favor' : `trade #${vote.ref_id}`}`)
+      .setTitle(`${e.wing} dispute vote #${vote.id} · ${isPrivate ? 'private favor' : `trade #${vote.ref_id}`}`)
       .setDescription(lines.join('\n'));
   } else {
     const lines: string[] = [];
@@ -416,12 +425,12 @@ export function buildVoteEmbed(
     }
     lines.push(
       '',
-      `╰ ✦ **votes:** creator **${counts['creator_wins'] ?? 0}** · opponent **${counts['opponent_wins'] ?? 0}** · void **${counts['void'] ?? 0}** *(need ${cfg.VOTE_QUORUM}+)*`,
-      `╰ ✦ **status:** \`${statusTag}\``,
+      `╰ ${e.star} **votes:** creator **${counts['creator_wins'] ?? 0}** · opponent **${counts['opponent_wins'] ?? 0}** · void **${counts['void'] ?? 0}** *(need ${cfg.VOTE_QUORUM}+)*`,
+      `╰ ${e.star} **status:** \`${statusTag}\``,
     );
-    if (isOpen) lines.push(`╰ ✦ **closes:** ${formatDiscordTimestamp(vote.expires_at, 'R')}`);
+    if (isOpen) lines.push(`╰ ${e.wing} **closes:** ${formatDiscordTimestamp(vote.expires_at, 'R')}`);
     embed
-      .setTitle(`🗳️ wager dispute #${vote.id} · wager #${vote.ref_id}`)
+      .setTitle(`${e.wing} wager dispute #${vote.id} · wager #${vote.ref_id}`)
       .setDescription(lines.join('\n'));
   }
 
@@ -504,6 +513,7 @@ export function buildBalanceEmbed(
   now: number,
   cfg: EconomyConfig = ECONOMY,
   avatarUrl?: string,
+  e: EmojiPalette = DEFAULT_EMOJIS,
 ): EmbedBuilder {
   const available = getAvailableBalance(user);
   const maxSpendWithDebt = Math.max(0, available - cfg.DEBT_FLOOR);
@@ -529,12 +539,12 @@ export function buildBalanceEmbed(
       : `╰ **${available}** ready to spend  ·  **0** on hold`;
 
   const lines = [
-    `💎 **${tokensText(user.balance)}** in your wallet`,
+    `${e.star} **${tokensText(user.balance)}** in your wallet`,
     holdLine,
     `╰ can spend up to **${maxSpendWithDebt}** *(balance can dip to **${cfg.DEBT_FLOOR}**)*`,
     '',
-    `01 · **dms:** \`${dmText}\`  ·  **bonuses:** \`${bonusText}\``,
-    `02 · **nickname perk:** \`${nickText}\`  ·  **lockout:** ${
+    `01 · ${e.heart} **dms:** \`${dmText}\`  ·  **bonuses:** \`${bonusText}\``,
+    `02 · ${e.bow} **nickname perk:** \`${nickText}\`  ·  **lockout:** ${
       lockedOut && user.locked_out_until
         ? `until ${formatDiscordTimestamp(user.locked_out_until, 'R')}`
         : '`none`'
@@ -543,7 +553,7 @@ export function buildBalanceEmbed(
 
   const embed = new EmbedBuilder()
     .setColor(lockedOut ? THEME.ALERT : THEME.SKY)
-    .setTitle('↳ ˚ your wallet ✦')
+    .setTitle(`↳ ˚ your wallet ${e.teddy}`)
     .setDescription(lines.join('\n'))
     .setFooter({
       text: `group bonuses pause at ${cfg.SOFT_CAP}+ tokens · run /favor setup to update settings`,
@@ -561,6 +571,7 @@ export function buildHelpEmbed(
   perks: PerkDefinition[],
   cfg: EconomyConfig = ECONOMY,
   botAvatarUrl?: string,
+  e: EmojiPalette = DEFAULT_EMOJIS,
 ): EmbedBuilder {
   const embed = new EmbedBuilder().setColor(THEME.SKY);
   if (botAvatarUrl) {
@@ -569,23 +580,23 @@ export function buildHelpEmbed(
 
   if (tab === 'basics') {
     embed
-      .setTitle('↳ ˚ favor tokens guide ✦')
+      .setTitle(`↳ ˚ favor tokens guide ${e.butterfly}`)
       .setDescription(
         [
-          `everyone starts with **${tokensText(cfg.JOIN_GRANT)}** 🩵`,
+          `everyone starts with **${tokensText(cfg.JOIN_GRANT)}** ${e.heart}`,
           `trade them for favors, open bounties, 1v1 bets, or fun server perks.`,
           '',
-          '**01 · essentials**',
+          `**01 · essentials** ${e.teddy}`,
           '╰ `/favor setup` — test your DMs & toggle nickname perk opt-out',
           '╰ `/favor balance` — check your wallet & spendable tokens',
           '╰ `/favor inbox` — see and click buttons on all your open deals',
           '',
-          '**02 · favors, bounties & bets**',
+          `**02 · favors, bounties & bets** ${e.whale}`,
           '╰ `/favor request` — ask a friend for a favor *(public or private)*',
           '╰ `/favor bounty` — post an open task; first person to claim takes it',
           '╰ `/favor wager` — challenge a friend to a 1v1 token bet',
           '',
-          '**03 · perks, bonuses & ranks**',
+          `**03 · perks, bonuses & ranks** ${e.bow}`,
           '╰ `/favor perk` — spend tokens on server perks',
           '╰ `/favor bonus` — nominate a friend for a +1 group bonus vote',
           '╰ `/favor leaderboard` — check this season’s top helpers & spenders',
@@ -597,25 +608,25 @@ export function buildHelpEmbed(
 
   if (tab === 'deals') {
     embed
-      .setTitle('↳ ˚ how deals & holds work ✦')
+      .setTitle(`↳ ˚ how deals & holds work ${e.whale}`)
       .setDescription(
         [
-          '**01 · what does "on hold" mean?**',
+          `**01 · what does "on hold" mean?** ${e.star}`,
           '╰ when you request a favor, post a bounty, or start a wager, your tokens are set aside so you can’t double-spend them.',
           '╰ if it’s declined, cancelled before starting, or expires, they go right back to your wallet.',
           '',
-          '**02 · favors & bounties flow**',
+          `**02 · favors & bounties flow** ${e.heart}`,
           '╰ **1.** requestor posts it → helper accepts *(or claims bounty)*',
           '╰ **2.** **both** people press **Confirm Start** *(within 72h)*',
           '╰ **3.** helper finishes & presses **Mark Complete**',
           '╰ **4.** requestor has **48h** to Confirm or Dispute *(no reply = auto-paid!)*',
           '',
-          '**03 · 1v1 wagers**',
+          `**03 · 1v1 wagers** ${e.wing}`,
           '╰ creator puts up their stake → opponent accepts and matches it',
           '╰ either side reports the winner → the other has **48h** to Confirm or Contest',
           '╰ winner takes the full pot!',
           '',
-          '**04 · flaking & disputes**',
+          `**04 · flaking & disputes** ${e.butterfly}`,
           `╰ if a helper bails after starting, requestor can **Claim Flake** *(24h to accept or contest)*`,
           '╰ contested deals go to a **48h group vote** *(involved people can’t vote; ties = full refund)*',
         ].join('\n'),
@@ -632,17 +643,17 @@ export function buildHelpEmbed(
     });
 
     embed
-      .setTitle('↳ ˚ perks & group bonuses ✦')
+      .setTitle(`↳ ˚ perks & group bonuses ${e.bow}`)
       .setDescription(
         [
-          '**01 · available perks** *(tokens spent here are burned!)*',
+          `**01 · available perks** *(tokens spent here are burned!)* ${e.star}`,
           ...(perkLines.length > 0 ? perkLines : ['╰ _no perks configured_']),
           '',
-          '**02 · nickname perk safety**',
+          `**02 · nickname perk safety** ${e.teddy}`,
           '╰ you can opt out anytime in `/favor setup`',
           '╰ nicknames auto-revert after **7 days**',
           '',
-          '**03 · group bonuses (+1 token)**',
+          `**03 · group bonuses (+1 token)** ${e.heart}`,
           '╰ use `/favor bonus` to nominate someone who did something awesome for the group',
           `╰ passes on a 48h majority vote *(needs at least **${cfg.VOTE_QUORUM}** votes)*`,
           `╰ pauses if they already have **${cfg.SOFT_CAP}+** tokens` +
@@ -654,23 +665,23 @@ export function buildHelpEmbed(
   }
 
   embed
-    .setTitle('↳ ˚ rules & limits ✦')
+    .setTitle(`↳ ˚ rules & limits ${e.planet}`)
     .setDescription(
       [
-        '**01 · wallet limits**',
+        `**01 · wallet limits** ${e.star}`,
         `╰ starting wallet: **${tokensText(cfg.JOIN_GRANT)}** · zero fees, 1-for-1 trades`,
         `╰ debt limit: you can dip down to **${cfg.DEBT_FLOOR}** for favors/wagers *(perks need non-negative tokens)*`,
         `╰ open limit: max **${cfg.MAX_OPEN_REQUESTS}** pending requests/bounties at once`,
         '',
-        '**02 · flake penalty**',
+        `**02 · flake penalty** ${e.wing}`,
         `╰ flaking pays **${tokensText(cfg.FLAKE_FINE)}** to the requestor`,
         `╰ if you can’t afford it above **${cfg.DEBT_FLOOR}**, you get a **${cfg.FLAKE_LOCKOUT_DAYS}-day lockout** from accepting deals instead`,
         '',
-        '**03 · privacy**',
+        `**03 · privacy** ${e.butterfly}`,
         '╰ private favors DM the target and show only `"Private Favor Completed - X tokens"` in `#favor-ledger`',
         '╰ if a private favor is disputed, eligible voters can click **View Evidence** privately',
         '',
-        '**04 · seasons & titles**',
+        `**04 · seasons & titles** ${e.planet}`,
         '╰ **Top Helper:** 1 counted favor per pair each week *(prevents ping-pong farming)*',
         '╰ **Top Spender:** most tokens burned on perks *(hoarding never counts)*',
         `╰ season resets snapshot winners and reset everyone to **${tokensText(cfg.JOIN_GRANT)}**`,

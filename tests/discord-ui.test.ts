@@ -12,6 +12,7 @@ import {
   buildVoteEmbed,
 } from '../src/discord/embeds.js';
 import { buildLeaderboardEmbed } from '../src/discord/handlers/leaderboard.js';
+import { buildEmojiPaletteFromMap } from '../src/discord/emojis.js';
 import { THEME } from '../src/discord/theme.js';
 import { loadPerks, ECONOMY } from '../src/config.js';
 import { TradeRow } from '../src/services/trades.js';
@@ -19,6 +20,41 @@ import { VoteRow } from '../src/services/votes.js';
 import { UserRow } from '../src/services/economy.js';
 
 describe('Discord custom IDs, commands, blue theme, help, and privacy-preserving embeds', () => {
+  it('resolves all 8 custom guild blue emojis and renders them in embeds', () => {
+    const map = new Map<string, string>([
+      ['starblue', '<:starblue:101>'],
+      ['blueheart', '<:blueheart:102>'],
+      ['bluebow', '<:bluebow:103>'],
+      ['bluebutterfly', '<:bluebutterfly:104>'],
+      ['blueplanet', '<:blueplanet:105>'],
+      ['blueteddy', '<:blueteddy:106>'],
+      ['bluewhale', '<a:bluewhale:107>'],
+      ['bluewing', '<:bluewing:108>'],
+    ]);
+    const palette = buildEmojiPaletteFromMap(map);
+    const perks = loadPerks();
+
+    const helpAll = (['basics', 'deals', 'perks', 'rules'] as const)
+      .map((t) => JSON.stringify(buildHelpEmbed(t, perks, ECONOMY, undefined, palette).toJSON()))
+      .join('\n');
+
+    for (const rendered of map.values()) {
+      expect(helpAll).toContain(rendered);
+    }
+
+    const lbJson = JSON.stringify(
+      buildLeaderboardEmbed(
+        { seasonId: 1, stats: [], mostFavorsWinners: [], mostBurnedWinners: [] },
+        undefined,
+        palette,
+      ).toJSON(),
+    );
+    expect(lbJson).toContain('<:blueplanet:105>');
+    expect(lbJson).toContain('<:blueteddy:106>');
+    expect(lbJson).toContain('<:bluebow:103>');
+    expect(lbJson).toContain('<:blueheart:102>');
+  });
+
   it('builds and parses persistent custom IDs cleanly', () => {
     expect(parseCustomId(buildCustomId('trade_accept', 42))).toEqual({
       prefix: 'favor',

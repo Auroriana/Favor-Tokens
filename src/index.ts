@@ -16,6 +16,7 @@ import { DiscordLedgerPoster } from './discord/ledger.js';
 import { routeInteraction } from './discord/router.js';
 import { runBackgroundTick } from './discord/tick-runner.js';
 import { syncBotAvatar } from './discord/avatar.js';
+import { DEFAULT_EMOJIS, resolveGuildEmojis } from './discord/emojis.js';
 import { deployGuildCommands } from './deploy-commands.js';
 
 dns.setDefaultResultOrder('ipv4first');
@@ -53,7 +54,7 @@ async function main(): Promise<void> {
     rest: { timeout: 20_000 },
   });
 
-  const ledger = new DiscordLedgerPoster(client, env.ledgerChannelId, ECONOMY);
+  const ledger = new DiscordLedgerPoster(client, env.ledgerChannelId, ECONOMY, DEFAULT_EMOJIS);
 
   const ctx: BotContext = {
     client,
@@ -68,6 +69,7 @@ async function main(): Promise<void> {
     votes,
     tick,
     perksService,
+    emojis: { ...DEFAULT_EMOJIS },
     ledger,
   };
 
@@ -81,10 +83,14 @@ async function main(): Promise<void> {
 
     try {
       const guild = await readyClient.guilds.fetch(env.guildId);
+      const resolvedEmojis = await resolveGuildEmojis(guild);
+      ctx.emojis = resolvedEmojis;
+      ledger.setEmojis(resolvedEmojis);
+
       await guild.members.fetch();
       logger.info('guild_members_cached', { count: guild.members.cache.size });
     } catch (err) {
-      logger.warn('guild_members_cache_warm_failed', {
+      logger.warn('guild_cache_warm_failed', {
         error: err instanceof Error ? err.message : String(err),
       });
     }

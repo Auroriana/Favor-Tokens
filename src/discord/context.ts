@@ -8,6 +8,7 @@ import { WagerRow, WagerService } from '../services/wagers.js';
 import { VoteRow, VoteService } from '../services/votes.js';
 import { TickService } from '../services/tick.js';
 import { PerkService } from '../services/perks.js';
+import { EmojiPalette } from './emojis.js';
 
 export interface LedgerPoster {
   postTradeOutcome(trade: TradeRow, extra?: string): Promise<void>;
@@ -36,6 +37,7 @@ export interface BotContext {
   votes: VoteService;
   tick: TickService;
   perksService: PerkService;
+  emojis: EmojiPalette;
   ledger?: LedgerPoster;
 }
 

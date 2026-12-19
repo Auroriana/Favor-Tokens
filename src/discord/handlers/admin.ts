@@ -41,9 +41,10 @@ export async function handleSeasonResetCommand(
   interaction: ChatInputCommandInteraction,
   ctx: BotContext,
 ): Promise<void> {
+  const e = ctx.emojis;
   if (!checkAdmin(interaction, ctx)) {
     await interaction.reply({
-      embeds: [buildNoticeEmbed('admin only', 'only members with the Admin role can run `/favor season-reset`.', 'error')],
+      embeds: [buildNoticeEmbed('admin only', 'only members with the Admin role can run `/favor season-reset`.', 'error', undefined, e)],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -58,6 +59,8 @@ export async function handleSeasonResetCommand(
           'reset blocked · open items remaining',
           `finish or cancel these before resetting the season:\n\n${formatBlockersList(blockers)}`,
           'warn',
+          undefined,
+          e,
         ),
       ],
       flags: MessageFlags.Ephemeral,
@@ -86,14 +89,16 @@ export async function handleSeasonResetCommand(
   await interaction.reply({
     embeds: [
       buildNoticeEmbed(
-        `season ${seasonId} reset preview`,
+        `season ${seasonId} reset preview ${e.planet}`,
         [
-          `💎 **top helper:** ${favorsWinners}`,
-          `🫧 **top spender:** ${burnWinners}`,
+          `${e.teddy} **top helper:** ${favorsWinners}`,
+          `${e.bow} **top spender:** ${burnWinners}`,
           '',
           `╰ snapshots all stats & wallets, resets everyone to **${tokensText(ctx.cfg.JOIN_GRANT)}**, clears lockouts, and starts **season ${seasonId + 1}**.`,
         ].join('\n'),
         'info',
+        undefined,
+        e,
       ),
     ],
     components: [row],
@@ -107,9 +112,10 @@ export async function handleSeasonResetButton(
   seasonId: number,
   ctx: BotContext,
 ): Promise<void> {
+  const e = ctx.emojis;
   if (!checkAdmin(interaction, ctx)) {
     await interaction.reply({
-      embeds: [buildNoticeEmbed('admin only', 'admin role required.', 'error')],
+      embeds: [buildNoticeEmbed('admin only', 'admin role required.', 'error', undefined, e)],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -126,6 +132,8 @@ export async function handleSeasonResetButton(
             'already reset',
             `season ${seasonId} was already reset (current season is **${currentSeason}**).`,
             'info',
+            undefined,
+            e,
           ),
         ],
         components: [],
@@ -140,6 +148,8 @@ export async function handleSeasonResetButton(
             'reset blocked',
             `open items appeared:\n\n${formatBlockersList(blockers)}`,
             'warn',
+            undefined,
+            e,
           ),
         ],
         components: [],
@@ -159,6 +169,8 @@ export async function handleSeasonResetButton(
           'final confirmation (2/2)',
           `tap below to finalize **season ${seasonId}**, snapshot stats, reset everyone to **${tokensText(ctx.cfg.JOIN_GRANT)}**, and announce winners in \`#favor-ledger\`.`,
           'warn',
+          undefined,
+          e,
         ),
       ],
       components: [row],
@@ -166,7 +178,6 @@ export async function handleSeasonResetButton(
     return;
   }
 
-  // reset_step2
   const res = seasonService.executeSeasonReset(seasonId);
   if (!res.ok) {
     await interaction.update({
@@ -175,6 +186,8 @@ export async function handleSeasonResetButton(
           'reset refused',
           `open items exist:\n\n${formatBlockersList(res.blockers)}`,
           'warn',
+          undefined,
+          e,
         ),
       ],
       components: [],
@@ -189,6 +202,8 @@ export async function handleSeasonResetButton(
           'already reset',
           `season ${seasonId} was already reset (idempotent no-op · current season: **${res.currentSeasonId}**).`,
           'info',
+          undefined,
+          e,
         ),
       ],
       components: [],
@@ -221,9 +236,9 @@ export async function handleSeasonResetButton(
       : '_no winner_';
 
   const announcement = [
-    `✦ **Season ${res.oldSeasonId} Wrapped — Welcome to Season ${res.newSeasonId}!** 🩵`,
-    `╰ 💎 **Top Helper:** ${favorsText}`,
-    `╰ 🫧 **Top Spender:** ${burnText}`,
+    `${e.planet} **Season ${res.oldSeasonId} Wrapped — Welcome to Season ${res.newSeasonId}!** ${e.heart}`,
+    `╰ ${e.teddy} **Top Helper:** ${favorsText}`,
+    `╰ ${e.bow} **Top Spender:** ${burnText}`,
     `All ${res.resetUserCount} active member(s) have been reset to **${tokensText(ctx.cfg.JOIN_GRANT)}**.`,
   ].join('\n');
 
@@ -235,6 +250,8 @@ export async function handleSeasonResetButton(
         `season ${res.oldSeasonId} reset complete`,
         `${res.resetUserCount} member(s) reset to **${tokensText(ctx.cfg.JOIN_GRANT)}** · winners announced in \`#favor-ledger\`.`,
         'success',
+        undefined,
+        e,
       ),
     ],
     components: [],
@@ -245,9 +262,10 @@ export async function handleAdminAuditCommand(
   interaction: ChatInputCommandInteraction,
   ctx: BotContext,
 ): Promise<void> {
+  const e = ctx.emojis;
   if (!checkAdmin(interaction, ctx)) {
     await interaction.reply({
-      embeds: [buildNoticeEmbed('admin only', 'only members with the Admin role can run `/favor admin-audit`.', 'error')],
+      embeds: [buildNoticeEmbed('admin only', 'only members with the Admin role can run `/favor admin-audit`.', 'error', undefined, e)],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -294,20 +312,20 @@ export async function handleAdminAuditCommand(
   ].join('\n');
 
   const embed = new EmbedBuilder()
-    .setTitle(`↳ ˚ admin audit · season ${audit.seasonId} ✦`)
+    .setTitle(`↳ ˚ admin audit · season ${audit.seasonId} ${e.planet}`)
     .setColor(audit.consistency.ok ? THEME.SKY : THEME.ALERT)
     .setDescription(
       [
-        '**01 · ledger consistency**',
+        `**01 · ledger consistency** ${e.star}`,
         `╰ ${consistencyText}`,
         '',
-        '**02 · reciprocal / net-zero pairs**',
+        `**02 · reciprocal / net-zero pairs** ${e.wing}`,
         pairText,
         '',
-        '**03 · unusual title activity**',
+        `**03 · unusual title activity** ${e.butterfly}`,
         unusualText,
         '',
-        '**04 · season 2 telemetry**',
+        `**04 · season 2 telemetry** ${e.whale}`,
         telemetryText,
       ].join('\n'),
     )

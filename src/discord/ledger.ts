@@ -1,6 +1,7 @@
 import { Client, TextChannel } from 'discord.js';
 import { ECONOMY, EconomyConfig } from '../config.js';
 import { LedgerPoster } from './context.js';
+import { DEFAULT_EMOJIS, EmojiPalette } from './emojis.js';
 import { TradeRow } from '../services/trades.js';
 import { WagerRow } from '../services/wagers.js';
 import { VoteRow } from '../services/votes.js';
@@ -16,11 +17,22 @@ export class DiscordLedgerPoster implements LedgerPoster {
   private readonly client: Client;
   private readonly ledgerChannelId: string;
   private readonly cfg: EconomyConfig;
+  private emojis: EmojiPalette;
 
-  constructor(client: Client, ledgerChannelId: string, cfg: EconomyConfig = ECONOMY) {
+  constructor(
+    client: Client,
+    ledgerChannelId: string,
+    cfg: EconomyConfig = ECONOMY,
+    emojis: EmojiPalette = DEFAULT_EMOJIS,
+  ) {
     this.client = client;
     this.ledgerChannelId = ledgerChannelId;
     this.cfg = cfg;
+    this.emojis = emojis;
+  }
+
+  setEmojis(emojis: EmojiPalette): void {
+    this.emojis = emojis;
   }
 
   private async send(content: string): Promise<void> {
@@ -40,12 +52,12 @@ export class DiscordLedgerPoster implements LedgerPoster {
   }
 
   async postTradeOutcome(trade: TradeRow, extra?: string): Promise<void> {
-    const msg = formatTradeLedgerMessage(trade, extra);
+    const msg = formatTradeLedgerMessage(trade, extra, this.emojis);
     if (msg) await this.send(msg);
   }
 
   async postWagerOutcome(wager: WagerRow): Promise<void> {
-    const msg = formatWagerLedgerMessage(wager);
+    const msg = formatWagerLedgerMessage(wager, this.emojis);
     if (msg) await this.send(msg);
   }
 
@@ -56,11 +68,11 @@ export class DiscordLedgerPoster implements LedgerPoster {
     targetUserId?: string;
     detail?: string;
   }): Promise<void> {
-    await this.send(formatPerkLedgerMessage(params));
+    await this.send(formatPerkLedgerMessage(params, this.emojis));
   }
 
   async postBonusOutcome(vote: VoteRow): Promise<void> {
-    const msg = formatBonusLedgerMessage(vote, this.cfg.BONUS_AMOUNT);
+    const msg = formatBonusLedgerMessage(vote, this.cfg.BONUS_AMOUNT, this.emojis);
     if (msg) await this.send(msg);
   }
 

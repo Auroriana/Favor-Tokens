@@ -1,4 +1,5 @@
 import { EmbedBuilder } from 'discord.js';
+import { DEFAULT_EMOJIS, EmojiPalette } from './emojis.js';
 
 /**
  * Unified luminous blue aesthetic matching the server's pastel sky/ocean theme.
@@ -22,13 +23,6 @@ const TONE_COLOR: Record<NoticeTone, number> = {
   error: THEME.ALERT,
 };
 
-const TONE_PREFIX: Record<NoticeTone, string> = {
-  info: '✦',
-  success: '🩵',
-  warn: '🌙',
-  error: '🫧',
-};
-
 export function tokensText(amount: number): string {
   return amount === 1 ? '1 token' : `${amount} tokens`;
 }
@@ -38,10 +32,20 @@ export function buildNoticeEmbed(
   description: string,
   tone: NoticeTone = 'info',
   footer?: string,
+  emojis: EmojiPalette = DEFAULT_EMOJIS,
 ): EmbedBuilder {
+  const prefix =
+    tone === 'success'
+      ? emojis.heart
+      : tone === 'warn'
+        ? emojis.wing
+        : tone === 'error'
+          ? emojis.butterfly
+          : emojis.star;
+
   const embed = new EmbedBuilder()
     .setColor(TONE_COLOR[tone])
-    .setTitle(`${TONE_PREFIX[tone]} ${title}`)
+    .setTitle(`${prefix} ${title}`)
     .setDescription(description);
   if (footer) {
     embed.setFooter({ text: footer });

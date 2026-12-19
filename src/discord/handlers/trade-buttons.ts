@@ -22,6 +22,7 @@ export async function handleSetupButton(
   interaction: ButtonInteraction,
   ctx: BotContext,
 ): Promise<void> {
+  const e = ctx.emojis;
   const user = ctx.economy.ensureUser(interaction.user.id);
   const nextOptOut = user.nickname_opt_out === 0;
   ctx.economy.setNicknameOptOut(interaction.user.id, nextOptOut);
@@ -35,8 +36,10 @@ export async function handleSetupButton(
     embeds: [
       buildNoticeEmbed(
         'preference saved',
-        `nickname perk on you is now **${nextOptOut ? 'opted out' : 'allowed'}**.`,
+        `${e.bow} nickname perk on you is now **${nextOptOut ? 'opted out' : 'allowed'}**.`,
         'success',
+        undefined,
+        e,
       ),
     ],
     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(toggleBtn)],
@@ -49,19 +52,20 @@ export async function handleTradeButton(
   tradeId: number,
   ctx: BotContext,
 ): Promise<void> {
+  const e = ctx.emojis;
   const actorId = interaction.user.id;
 
   if (action === 'trade_public') {
     const res = ctx.trades.switchToPublic(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
     }
     const trade = res.data;
-    const embed = buildTradeEmbed(trade, false);
+    const embed = buildTradeEmbed(trade, false, e);
     const rows = buildTradeButtons(trade);
     const channel = interaction.channel;
     if (channel && 'send' in channel) {
@@ -78,6 +82,8 @@ export async function handleTradeButton(
           `favor #${trade.id} is now public`,
           'posted in this channel so they can accept it directly.',
           'success',
+          undefined,
+          e,
         ),
       ],
       flags: MessageFlags.Ephemeral,
@@ -89,7 +95,7 @@ export async function handleTradeButton(
     const res = ctx.trades.acceptFavor(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -98,12 +104,13 @@ export async function handleTradeButton(
     await updateTradeMessageOrReply(
       interaction,
       trade,
-      `✦ favor #${trade.id} accepted — both <@${trade.requestor_id}> and <@${trade.acceptor_id}> need to tap **Confirm Start** within 72h.`,
+      `${e.star} favor #${trade.id} accepted — both <@${trade.requestor_id}> and <@${trade.acceptor_id}> need to tap **Confirm Start** within 72h.`,
+      ctx,
     );
     if (trade.is_private === 1) {
       await trySendDm(ctx.client, ctx.economy, trade.requestor_id, {
-        content: `🩵 <@${trade.acceptor_id}> accepted your private favor #${trade.id}! tap **Confirm Start** below or in \`/favor inbox\`.`,
-        embeds: [buildTradeEmbed(trade, true)],
+        content: `${e.heart} <@${trade.acceptor_id}> accepted your private favor #${trade.id}! tap **Confirm Start** below or in \`/favor inbox\`.`,
+        embeds: [buildTradeEmbed(trade, true, e)],
         components: buildTradeButtons(trade, trade.requestor_id),
       });
     }
@@ -114,7 +121,7 @@ export async function handleTradeButton(
     const res = ctx.trades.claimBounty(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -123,7 +130,8 @@ export async function handleTradeButton(
     await updateTradeMessageOrReply(
       interaction,
       trade,
-      `🫧 bounty #${trade.id} claimed by <@${actorId}>! both sides need to tap **Confirm Start** within 72h.`,
+      `${e.whale} bounty #${trade.id} claimed by <@${actorId}>! both sides need to tap **Confirm Start** within 72h.`,
+      ctx,
     );
     return;
   }
@@ -132,7 +140,7 @@ export async function handleTradeButton(
     const res = ctx.trades.declineFavor(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -141,6 +149,7 @@ export async function handleTradeButton(
       interaction,
       res.data,
       `favor #${res.data.id} declined · **${tokensText(res.data.amount)}** returned to <@${res.data.requestor_id}>.`,
+      ctx,
     );
     return;
   }
@@ -149,7 +158,7 @@ export async function handleTradeButton(
     const res = ctx.trades.cancelPending(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -158,6 +167,7 @@ export async function handleTradeButton(
       interaction,
       res.data,
       `${res.data.kind === 'bounty' ? 'bounty' : 'favor'} #${res.data.id} cancelled · **${tokensText(res.data.amount)}** returned.`,
+      ctx,
     );
     return;
   }
@@ -166,22 +176,22 @@ export async function handleTradeButton(
     const res = ctx.trades.confirmStart(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
     }
     const { trade, bothConfirmed } = res.data;
     const msg = bothConfirmed
-      ? `🩵 both confirmed! trade #${trade.id} is now **in progress** *(7-day timer)*.`
-      : `✦ <@${actorId}> is ready to start trade #${trade.id} — waiting for the other person.`;
-    await updateTradeMessageOrReply(interaction, trade, msg);
+      ? `${e.heart} both confirmed! trade #${trade.id} is now **in progress** *(7-day timer)*.`
+      : `${e.star} <@${actorId}> is ready to start trade #${trade.id} — waiting for the other person.`;
+    await updateTradeMessageOrReply(interaction, trade, msg, ctx);
     if (trade.is_private === 1) {
       const other = actorId === trade.requestor_id ? trade.acceptor_id : trade.requestor_id;
       if (other) {
         await trySendDm(ctx.client, ctx.economy, other, {
           content: msg,
-          embeds: [buildTradeEmbed(trade, true)],
+          embeds: [buildTradeEmbed(trade, true, e)],
           components: buildTradeButtons(trade, other),
         });
       }
@@ -193,7 +203,7 @@ export async function handleTradeButton(
     const res = ctx.trades.cancelPreStart(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -202,6 +212,7 @@ export async function handleTradeButton(
       interaction,
       res.data,
       `trade #${res.data.id} cancelled before starting by <@${actorId}> · tokens returned.`,
+      ctx,
     );
     return;
   }
@@ -210,18 +221,18 @@ export async function handleTradeButton(
     const res = ctx.trades.markComplete(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
     }
     const trade = res.data;
-    const msg = `✦ <@${actorId}> marked trade #${trade.id} done! <@${trade.requestor_id}> has 48h to confirm or dispute *(no reply = auto-paid)*.`;
-    await updateTradeMessageOrReply(interaction, trade, msg);
+    const msg = `${e.star} <@${actorId}> marked trade #${trade.id} done! <@${trade.requestor_id}> has 48h to confirm or dispute *(no reply = auto-paid)*.`;
+    await updateTradeMessageOrReply(interaction, trade, msg, ctx);
     if (trade.is_private === 1) {
       await trySendDm(ctx.client, ctx.economy, trade.requestor_id, {
         content: msg,
-        embeds: [buildTradeEmbed(trade, true)],
+        embeds: [buildTradeEmbed(trade, true, e)],
         components: buildTradeButtons(trade, trade.requestor_id),
       });
     }
@@ -232,7 +243,7 @@ export async function handleTradeButton(
     const res = ctx.trades.confirmComplete(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -241,7 +252,8 @@ export async function handleTradeButton(
     await updateTradeMessageOrReply(
       interaction,
       trade,
-      `🩵 trade #${trade.id} completed! **${tokensText(trade.amount)}** sent to <@${trade.acceptor_id}>.`,
+      `${e.heart} trade #${trade.id} completed! **${tokensText(trade.amount)}** sent to <@${trade.acceptor_id}>.`,
+      ctx,
     );
     await ctx.ledger?.postTradeOutcome(trade);
     return;
@@ -258,7 +270,7 @@ export async function handleTradeButton(
     const res = ctx.trades.disputeCompletion(tradeId, actorId, eligibleCount);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('can’t open dispute', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('can’t open dispute', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -268,7 +280,8 @@ export async function handleTradeButton(
     await updateTradeMessageOrReply(
       interaction,
       trade,
-      `🗳️ trade #${trade.id} is now **disputed** · group vote #${voteId} is open for 48h.`,
+      `${e.wing} trade #${trade.id} is now **disputed** · group vote #${voteId} is open for 48h.`,
+      ctx,
     );
     await postDisputeVotePublicly(ctx, vote.id, trade.channel_id ?? ctx.env.ledgerChannelId, trade);
     return;
@@ -278,18 +291,18 @@ export async function handleTradeButton(
     const res = ctx.trades.claimFlake(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
     }
     const trade = res.data;
-    const msg = `🌙 <@${actorId}> claimed a flake on trade #${trade.id} · <@${trade.acceptor_id}> has 24h to accept or contest *(no reply = flaked)*.`;
-    await updateTradeMessageOrReply(interaction, trade, msg);
+    const msg = `${e.wing} <@${actorId}> claimed a flake on trade #${trade.id} · <@${trade.acceptor_id}> has 24h to accept or contest *(no reply = flaked)*.`;
+    await updateTradeMessageOrReply(interaction, trade, msg, ctx);
     if (trade.is_private === 1 && trade.acceptor_id) {
       await trySendDm(ctx.client, ctx.economy, trade.acceptor_id, {
         content: msg,
-        embeds: [buildTradeEmbed(trade, true)],
+        embeds: [buildTradeEmbed(trade, true, e)],
         components: buildTradeButtons(trade, trade.acceptor_id),
       });
     }
@@ -300,7 +313,7 @@ export async function handleTradeButton(
     const res = ctx.trades.acceptFlake(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -314,6 +327,7 @@ export async function handleTradeButton(
       interaction,
       trade,
       `trade #${trade.id} marked **flaked** · tokens returned to <@${trade.requestor_id}>. ${penText}`,
+      ctx,
     );
     await ctx.ledger?.postTradeOutcome(trade, penText);
     return;
@@ -330,7 +344,7 @@ export async function handleTradeButton(
     const res = ctx.trades.contestFlake(tradeId, actorId, eligibleCount);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('can’t open dispute', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('can’t open dispute', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -340,7 +354,8 @@ export async function handleTradeButton(
     await updateTradeMessageOrReply(
       interaction,
       trade,
-      `🗳️ flake claim contested! group vote #${voteId} is open for 48h.`,
+      `${e.wing} flake claim contested! group vote #${voteId} is open for 48h.`,
+      ctx,
     );
     await postDisputeVotePublicly(ctx, vote.id, trade.channel_id ?? ctx.env.ledgerChannelId, trade);
     return;
@@ -350,7 +365,7 @@ export async function handleTradeButton(
     const res = ctx.trades.cancelAfterStart(tradeId, actorId);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -360,13 +375,14 @@ export async function handleTradeButton(
       interaction,
       trade,
       `trade #${trade.id} cancelled after start · <@${trade.acceptor_id}> paid **${tokensText(trade.amount)}** in full.`,
+      ctx,
     );
     await ctx.ledger?.postTradeOutcome(trade);
     return;
   }
 
   await interaction.reply({
-    embeds: [buildNoticeEmbed('unknown action', 'that button action isn’t recognized.', 'error')],
+    embeds: [buildNoticeEmbed('unknown action', 'that button action isn’t recognized.', 'error', undefined, e)],
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -375,9 +391,10 @@ async function updateTradeMessageOrReply(
   interaction: ButtonInteraction,
   trade: NonNullable<ReturnType<BotContext['trades']['getTrade']>>,
   summary: string,
+  ctx: BotContext,
 ): Promise<void> {
   const isEphemeral = interaction.message.flags.has(MessageFlags.Ephemeral);
-  const embed = buildTradeEmbed(trade, trade.is_private === 1);
+  const embed = buildTradeEmbed(trade, trade.is_private === 1, ctx.emojis);
   const rows = buildTradeButtons(trade, isEphemeral ? interaction.user.id : undefined);
 
   if (isEphemeral) {
@@ -407,7 +424,7 @@ async function postDisputeVotePublicly(
   try {
     const channel = await ctx.client.channels.fetch(targetChannelId);
     if (!channel || !('send' in channel)) return;
-    const embed = buildVoteEmbed(vote, {}, 0, { trade }, ctx.cfg);
+    const embed = buildVoteEmbed(vote, {}, 0, { trade }, ctx.cfg, ctx.emojis);
     const rows = buildVoteButtons(vote, trade.is_private === 1);
     const msg = await (channel as TextChannel).send({
       embeds: [embed],

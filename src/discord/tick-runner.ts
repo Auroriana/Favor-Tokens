@@ -65,7 +65,7 @@ export async function runBackgroundTick(ctx: BotContext): Promise<void> {
         if (ch && 'messages' in ch) {
           const msg = await (ch as TextChannel).messages.fetch(vote.message_id);
           await msg.edit({
-            embeds: [buildVoteEmbed(vote, counts, totalVotes, { trade, wager }, ctx.cfg)],
+            embeds: [buildVoteEmbed(vote, counts, totalVotes, { trade, wager }, ctx.cfg, ctx.emojis)],
             components: [],
           });
         }
@@ -92,6 +92,8 @@ export async function runBackgroundTick(ctx: BotContext): Promise<void> {
       'reminder · action needed',
       `${actionLabel}\n╰ open \`/favor inbox\` to respond`,
       'warn',
+      undefined,
+      ctx.emojis,
     );
 
     const dmRes = await trySendDm(ctx.client, ctx.economy, rem.user_id, {
@@ -163,7 +165,7 @@ async function disableTradeMessage(
     const ch = await ctx.client.channels.fetch(trade.channel_id);
     if (ch && 'messages' in ch) {
       const msg = await (ch as TextChannel).messages.fetch(trade.message_id);
-      await msg.edit({ embeds: [buildTradeEmbed(trade, false)], components: [] });
+      await msg.edit({ embeds: [buildTradeEmbed(trade, false, ctx.emojis)], components: [] });
     }
   } catch {
     // ignore deleted/uneditable messages
@@ -179,7 +181,7 @@ async function disableWagerMessage(
     const ch = await ctx.client.channels.fetch(wager.channel_id);
     if (ch && 'messages' in ch) {
       const msg = await (ch as TextChannel).messages.fetch(wager.message_id);
-      await msg.edit({ embeds: [buildWagerEmbed(wager)], components: [] });
+      await msg.edit({ embeds: [buildWagerEmbed(wager, ctx.emojis)], components: [] });
     }
   } catch {
     // ignore deleted/uneditable messages

@@ -13,19 +13,20 @@ export async function handleBonusCommand(
   interaction: ChatInputCommandInteraction,
   ctx: BotContext,
 ): Promise<void> {
+  const e = ctx.emojis;
   const beneficiary = interaction.options.getUser('user', true);
   const reason = interaction.options.getString('reason', true);
 
   if (beneficiary.bot) {
     await interaction.reply({
-      embeds: [buildNoticeEmbed('can’t do that', 'you can’t propose a group bonus for a bot.', 'error')],
+      embeds: [buildNoticeEmbed('can’t do that', 'you can’t propose a group bonus for a bot.', 'error', undefined, e)],
       flags: MessageFlags.Ephemeral,
     });
     return;
   }
   if (beneficiary.id === interaction.user.id) {
     await interaction.reply({
-      embeds: [buildNoticeEmbed('can’t do that', 'you can’t nominate yourself for a group bonus.', 'error')],
+      embeds: [buildNoticeEmbed('can’t do that', 'you can’t nominate yourself for a group bonus.', 'error', undefined, e)],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -44,7 +45,7 @@ export async function handleBonusCommand(
 
   if (!res.ok) {
     await interaction.reply({
-      embeds: [buildNoticeEmbed('bonus skipped', res.message, 'warn')],
+      embeds: [buildNoticeEmbed('bonus skipped', res.message, 'warn', undefined, e)],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -57,7 +58,7 @@ export async function handleBonusCommand(
     beneficiaryId: vote.beneficiary_id,
   });
 
-  const embed = buildVoteEmbed(vote, {}, 0, {}, ctx.cfg);
+  const embed = buildVoteEmbed(vote, {}, 0, {}, ctx.cfg, e);
   const rows = buildVoteButtons(vote, false);
   const replyMsg = await interaction.reply({
     embeds: [embed],
@@ -74,10 +75,11 @@ export async function handleVoteButton(
   extra: string | undefined,
   ctx: BotContext,
 ): Promise<void> {
+  const e = ctx.emojis;
   const vote = ctx.votes.getVote(voteId);
   if (!vote) {
     await interaction.reply({
-      embeds: [buildNoticeEmbed('vote not found', 'that vote no longer exists.', 'error')],
+      embeds: [buildNoticeEmbed('vote not found', 'that vote no longer exists.', 'error', undefined, e)],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -92,6 +94,8 @@ export async function handleVoteButton(
             'voters only',
             'only eligible voters (members not involved in the deal) can view private dispute evidence.',
             'warn',
+            undefined,
+            e,
           ),
         ],
         flags: MessageFlags.Ephemeral,
@@ -100,7 +104,7 @@ export async function handleVoteButton(
     }
     if (vote.vote_type !== 'trade_dispute' || !vote.ref_id) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('no evidence', 'no private trade evidence is attached to this vote.', 'info')],
+        embeds: [buildNoticeEmbed('no evidence', 'no private trade evidence is attached to this vote.', 'info', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -108,14 +112,14 @@ export async function handleVoteButton(
     const trade = ctx.trades.getTrade(vote.ref_id);
     if (!trade) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('not found', 'trade record not found.', 'error')],
+        embeds: [buildNoticeEmbed('not found', 'trade record not found.', 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
     }
 
     const evidenceEmbed = new EmbedBuilder()
-      .setTitle(`🌙 private dispute evidence · trade #${trade.id}`)
+      .setTitle(`${e.butterfly} private dispute evidence · trade #${trade.id}`)
       .setColor(THEME.INDIGO)
       .setDescription(
         [
@@ -132,7 +136,7 @@ export async function handleVoteButton(
   if (action === 'vote_cast') {
     if (!extra) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('missing choice', 'invalid vote button.', 'error')],
+        embeds: [buildNoticeEmbed('missing choice', 'invalid vote button.', 'error', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -141,7 +145,7 @@ export async function handleVoteButton(
     const res = ctx.votes.castBallot(voteId, interaction.user.id, extra);
     if (!res.ok) {
       await interaction.reply({
-        embeds: [buildNoticeEmbed('can’t vote', res.message, res.alreadyHandled ? 'info' : 'warn')],
+        embeds: [buildNoticeEmbed('can’t vote', res.message, res.alreadyHandled ? 'info' : 'warn', undefined, e)],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -157,7 +161,7 @@ export async function handleVoteButton(
         ? ctx.wagers.getWager(updatedVote.ref_id)
         : undefined;
 
-    const embed = buildVoteEmbed(updatedVote, counts, total, { trade, wager }, ctx.cfg);
+    const embed = buildVoteEmbed(updatedVote, counts, total, { trade, wager }, ctx.cfg, e);
     const rows = buildVoteButtons(updatedVote, trade?.is_private === 1);
 
     try {
@@ -173,6 +177,8 @@ export async function handleVoteButton(
           changed ? 'vote updated' : 'vote counted',
           `your vote on #${voteId} is set to **${choiceLabel}**.`,
           'success',
+          undefined,
+          e,
         ),
       ],
       flags: MessageFlags.Ephemeral,
@@ -181,7 +187,7 @@ export async function handleVoteButton(
   }
 
   await interaction.reply({
-    embeds: [buildNoticeEmbed('unknown action', 'that vote button isn’t recognized.', 'error')],
+    embeds: [buildNoticeEmbed('unknown action', 'that vote button isn’t recognized.', 'error', undefined, e)],
     flags: MessageFlags.Ephemeral,
   });
 }

@@ -1,11 +1,13 @@
 import { ChatInputCommandInteraction, EmbedBuilder } from 'discord.js';
 import { BotContext } from '../context.js';
 import { LeaderboardReport, LeaderboardService } from '../../services/leaderboard.js';
+import { DEFAULT_EMOJIS, EmojiPalette } from '../emojis.js';
 import { THEME } from '../theme.js';
 
 export function buildLeaderboardEmbed(
   lb: LeaderboardReport,
   botAvatarUrl?: string,
+  e: EmojiPalette = DEFAULT_EMOJIS,
 ): EmbedBuilder {
   const activeStats = lb.stats.filter(
     (s) => s.favorsCompletedRaw > 0 || s.tokensBurned > 0 || s.wagersWon > 0,
@@ -29,17 +31,17 @@ export function buildLeaderboardEmbed(
       : '_up for grabs_';
 
   const lines: string[] = [
-    `💎 **top helper** — ${topHelper}`,
-    `🫧 **top spender** — ${topSpender}`,
+    `${e.teddy} **top helper** — ${topHelper}`,
+    `${e.bow} **top spender** — ${topSpender}`,
     '',
   ];
 
   if (activeStats.length === 0) {
     lines.push(
-      '╰ no activity yet this season — try `/favor request` or `/favor bounty` to kick things off 🩵',
+      `╰ no activity yet this season — try \`/favor request\` or \`/favor bounty\` to kick things off ${e.heart}`,
     );
   } else {
-    lines.push('**rankings**');
+    lines.push(`**rankings** ${e.star}`);
     const medals = ['01', '02', '03'];
     activeStats.slice(0, 12).forEach((s, i) => {
       const rank = medals[i] ?? String(i + 1).padStart(2, '0');
@@ -52,7 +54,7 @@ export function buildLeaderboardEmbed(
 
   const embed = new EmbedBuilder()
     .setColor(THEME.SKY)
-    .setTitle(`↳ ˚ season ${lb.seasonId} · leaderboard ✦`)
+    .setTitle(`↳ ˚ season ${lb.seasonId} · leaderboard ${e.planet}`)
     .setDescription(lines.join('\n'))
     .setFooter({ text: '1 counted favor per pair each week · only perk burns count' });
 
@@ -69,8 +71,7 @@ export async function handleLeaderboardCommand(
 ): Promise<void> {
   const lb = new LeaderboardService(ctx.db).computeLeaderboard();
   const botAvatar = ctx.client.user?.displayAvatarURL({ size: 128 });
-  const embed = buildLeaderboardEmbed(lb, botAvatar);
+  const embed = buildLeaderboardEmbed(lb, botAvatar, ctx.emojis);
 
-  // Public command (not ephemeral)
   await interaction.reply({ embeds: [embed], allowedMentions: { parse: [] } });
 }

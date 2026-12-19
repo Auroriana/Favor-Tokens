@@ -71,7 +71,7 @@ export async function routeInteraction(interaction: Interaction, ctx: BotContext
           return;
         default:
           await interaction.reply({
-            embeds: [buildNoticeEmbed('unknown command', 'try `/favor help` to see all commands.', 'error')],
+            embeds: [buildNoticeEmbed('unknown command', 'try `/favor help` to see all commands.', 'error', undefined, ctx.emojis)],
             flags: MessageFlags.Ephemeral,
           });
           return;
@@ -135,6 +135,8 @@ export async function routeInteraction(interaction: Interaction, ctx: BotContext
         'something went wrong',
         'an unexpected error happened while handling that action. try again in a second.',
         'error',
+        undefined,
+        ctx.emojis,
       );
       try {
         if (interaction.replied || interaction.deferred) {
