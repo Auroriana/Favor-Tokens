@@ -1,0 +1,33 @@
+[
+  {
+    "name": "veto-map-mode",
+    "cost": 2,
+    "requiresTarget": false,
+    "cooldown": {
+      "maxUses": 1,
+      "period": "week"
+    },
+    "description": "Veto the next map or game mode pick."
+  },
+  {
+    "name": "set-nickname-1-week",
+    "cost": 2,
+    "requiresTarget": true,
+    "durationDays": 7,
+    "cooldown": {
+      "maxUses": 1,
+      "period": "week"
+    },
+    "description": "Set another member's server nickname for 7 days (respects opt-out and role hierarchy)."
+  },
+  {
+    "name": "pick-game-night-title",
+    "cost": 3,
+    "requiresTarget": false,
+    "cooldown": {
+      "maxUses": 1,
+      "period": "week"
+    },
+    "description": "Choose the official title for the next game night."
+  }
+]
