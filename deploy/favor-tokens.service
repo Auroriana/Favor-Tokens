@@ -1,0 +1,25 @@
+[Unit]
+Description=Favor Tokens Discord Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=favortokens
+Group=favortokens
+WorkingDirectory=/opt/favor-tokens
+EnvironmentFile=/opt/favor-tokens/.env
+ExecStart=/usr/bin/node /opt/favor-tokens/dist/index.js
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/favor-tokens/data
+
+[Install]
+WantedBy=multi-user.target
