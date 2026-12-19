@@ -7,7 +7,7 @@ export const THEME = {
   SKY: 0x8cb8ff, // Primary signature pastel sky-periwinkle blue
   ICE: 0xb4d4ff, // Soft frost blue for pending / help / setup
   AZURE: 0x5b9bff, // Crisp azure for active deals / wagers / votes
-  SAPPHIRE: 0x3b82f6, // Rich modern blue for completed / confirmed / success
+  SAPPHIRE: 0x0f5ea8, // Rich #0f5ea8 ocean blue matching the bot avatar
   INDIGO: 0x6b7bff, // Periwinkle-indigo for disputes & voting
   SLATE: 0x64748b, // Cool blue-slate for closed / expired / cancelled / void
   ALERT: 0xe57399, // Soft rose for flake penalties / lockouts / errors
