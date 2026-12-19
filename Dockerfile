@@ -12,6 +12,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY tsconfig.json perks.json ./
+COPY assets ./assets
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
@@ -24,6 +25,7 @@ COPY --from=builder /app/package.json ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/perks.json ./perks.json
+COPY --from=builder /app/assets ./assets
 
 RUN mkdir -p /app/data/backups && chown -R node:node /app/data
 USER node

@@ -200,9 +200,10 @@ export class EconomyService {
     const user = this.ensureUserInTx(userId);
     const available = getAvailableBalance(user);
     if (available - amount < this.cfg.DEBT_FLOOR) {
+      const maxSpend = Math.max(0, available - this.cfg.DEBT_FLOOR);
       throw new EconomyError(
         'INSUFFICIENT_AVAILABLE',
-        `Cannot lock ${amount} token(s). Available balance is ${available}, and debt floor is ${this.cfg.DEBT_FLOOR}.`,
+        `Not enough tokens for ${amount} — you can spend up to ${maxSpend} right now (balance can dip down to ${this.cfg.DEBT_FLOOR}).`,
       );
     }
     const now = this.clock.now();

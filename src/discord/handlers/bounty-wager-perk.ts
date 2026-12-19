@@ -19,6 +19,7 @@ import {
   buildWagerButtons,
   buildWagerEmbed,
 } from '../embeds.js';
+import { buildNoticeEmbed, tokensText } from '../theme.js';
 import { logger } from '../../logger.js';
 
 export async function handleBountyCommand(
@@ -36,7 +37,10 @@ export async function handleBountyCommand(
   });
 
   if (!res.ok) {
-    await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+    await interaction.reply({
+      embeds: [buildNoticeEmbed('couldn’t post bounty', res.message, 'error')],
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
 
@@ -46,7 +50,6 @@ export async function handleBountyCommand(
   const embed = buildTradeEmbed(bounty, false);
   const rows = buildTradeButtons(bounty);
   const replyMsg = await interaction.reply({
-    content: `<@${interaction.user.id}> posted an open **Bounty** for **${amount}** token(s)! First eligible member to press **Claim Bounty** takes it.`,
     embeds: [embed],
     components: rows,
     fetchReply: true,
@@ -63,11 +66,17 @@ export async function handleWagerCommand(
   const description = interaction.options.getString('description', true);
 
   if (opponent.bot) {
-    await interaction.reply({ content: 'You cannot wager against a bot.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({
+      embeds: [buildNoticeEmbed('can’t do that', 'you can’t wager against a bot.', 'error')],
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
   if (opponent.id === interaction.user.id) {
-    await interaction.reply({ content: 'You cannot wager against yourself.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({
+      embeds: [buildNoticeEmbed('can’t do that', 'you can’t wager against yourself.', 'error')],
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
 
@@ -80,7 +89,10 @@ export async function handleWagerCommand(
   });
 
   if (!res.ok) {
-    await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+    await interaction.reply({
+      embeds: [buildNoticeEmbed('couldn’t create wager', res.message, 'error')],
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
 
@@ -95,7 +107,7 @@ export async function handleWagerCommand(
   const embed = buildWagerEmbed(wager);
   const rows = buildWagerButtons(wager);
   const msg = await interaction.reply({
-    content: `<@${opponent.id}>, <@${interaction.user.id}> challenged you to a **${amount}-token** wager!`,
+    content: `<@${opponent.id}>`,
     embeds: [embed],
     components: rows,
     fetchReply: true,
@@ -114,13 +126,16 @@ export async function handleWagerButton(
   if (action === 'wager_accept') {
     const res = ctx.wagers.acceptWager(wagerId, actorId);
     if (!res.ok) {
-      await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+      await interaction.reply({
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
     await updateWagerMessage(
       interaction,
       res.data,
-      `Wager #${res.data.id} is now **Active**! Both stakes (${res.data.amount} token(s) each) are locked.`,
+      `⚔️ wager #${res.data.id} is **live**! both stakes (**${tokensText(res.data.amount)}** each) are on hold.`,
     );
     return;
   }
@@ -128,13 +143,16 @@ export async function handleWagerButton(
   if (action === 'wager_decline') {
     const res = ctx.wagers.declineWager(wagerId, actorId);
     if (!res.ok) {
-      await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+      await interaction.reply({
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
     await updateWagerMessage(
       interaction,
       res.data,
-      `Wager #${res.data.id} declined. Creator’s stake refunded.`,
+      `wager #${res.data.id} declined · stake returned to <@${res.data.creator_id}>.`,
     );
     return;
   }
@@ -142,13 +160,16 @@ export async function handleWagerButton(
   if (action === 'wager_cancel') {
     const res = ctx.wagers.cancelWager(wagerId, actorId);
     if (!res.ok) {
-      await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+      await interaction.reply({
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
     await updateWagerMessage(
       interaction,
       res.data,
-      `Wager #${res.data.id} cancelled by creator. Stake refunded.`,
+      `wager #${res.data.id} cancelled · stake returned.`,
     );
     return;
   }
@@ -156,20 +177,26 @@ export async function handleWagerButton(
   if (action === 'wager_win_creator' || action === 'wager_win_opponent') {
     const wager = ctx.wagers.getWager(wagerId);
     if (!wager) {
-      await interaction.reply({ content: 'Wager not found.', flags: MessageFlags.Ephemeral });
+      await interaction.reply({
+        embeds: [buildNoticeEmbed('not found', 'this wager could not be found.', 'error')],
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
     const claimedWinner = action === 'wager_win_creator' ? wager.creator_id : wager.opponent_id;
     const res = ctx.wagers.reportWinner(wagerId, actorId, claimedWinner);
     if (!res.ok) {
-      await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+      await interaction.reply({
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
     const otherId = actorId === wager.creator_id ? wager.opponent_id : wager.creator_id;
     await updateWagerMessage(
       interaction,
       res.data,
-      `<@${actorId}> reported <@${claimedWinner}> as the winner of Wager #${wager.id}. <@${otherId}> has 48h to Confirm or Contest (silence = auto-confirm).`,
+      `✦ <@${actorId}> reported <@${claimedWinner}> as winner · <@${otherId}> has 48h to confirm or contest *(no reply = auto-confirmed)*.`,
     );
     return;
   }
@@ -177,13 +204,16 @@ export async function handleWagerButton(
   if (action === 'wager_confirm') {
     const res = ctx.wagers.confirmWinner(wagerId, actorId);
     if (!res.ok) {
-      await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+      await interaction.reply({
+        embeds: [buildNoticeEmbed('heads up', res.message, res.alreadyHandled ? 'info' : 'error')],
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
     await updateWagerMessage(
       interaction,
       res.data,
-      `Wager #${res.data.id} confirmed! <@${res.data.winner_id}> takes the pot (**${res.data.amount * 2}** tokens total).`,
+      `🩵 wager #${res.data.id} settled! <@${res.data.winner_id}> takes the **${res.data.amount * 2}-token** pot.`,
     );
     await ctx.ledger?.postWagerOutcome(res.data);
     return;
@@ -197,7 +227,10 @@ export async function handleWagerButton(
 
     const res = ctx.wagers.contestWinner(wagerId, actorId, eligibleCount);
     if (!res.ok) {
-      await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+      await interaction.reply({
+        embeds: [buildNoticeEmbed('can’t open dispute', res.message, res.alreadyHandled ? 'info' : 'error')],
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
     const { wager, voteId } = res.data;
@@ -205,14 +238,13 @@ export async function handleWagerButton(
     await updateWagerMessage(
       interaction,
       wager,
-      `Wager #${wager.id} is **Disputed**! Group vote #${voteId} is open for 48h.`,
+      `🗳️ wager #${wager.id} is **disputed** · group vote #${voteId} is open for 48h.`,
     );
     try {
       const targetChannelId = wager.channel_id ?? interaction.channelId;
       const channel = await ctx.client.channels.fetch(targetChannelId);
       if (channel && 'send' in channel) {
         const msg = await (channel as TextChannel).send({
-          content: `A wager dispute vote (#${vote.id}) has opened! Eligible members, please vote within 48h.`,
           embeds: [buildVoteEmbed(vote, {}, 0, { wager }, ctx.cfg)],
           components: buildVoteButtons(vote, false),
         });
@@ -227,7 +259,10 @@ export async function handleWagerButton(
     return;
   }
 
-  await interaction.reply({ content: 'Unknown wager action.', flags: MessageFlags.Ephemeral });
+  await interaction.reply({
+    embeds: [buildNoticeEmbed('unknown action', 'that wager action isn’t recognized.', 'error')],
+    flags: MessageFlags.Ephemeral,
+  });
 }
 
 async function updateWagerMessage(
@@ -258,7 +293,10 @@ export async function handlePerkCommand(
   const targetUser = interaction.options.getUser('target', false);
 
   if (targetUser?.bot) {
-    await interaction.reply({ content: 'You cannot target a bot with a perk.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({
+      embeds: [buildNoticeEmbed('can’t do that', 'you can’t target a bot with a perk.', 'error')],
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
 
@@ -273,7 +311,7 @@ export async function handlePerkCommand(
       targetManageable = member.manageable;
     } catch {
       await interaction.reply({
-        content: 'Could not find that member in this server.',
+        embeds: [buildNoticeEmbed('member not found', 'couldn’t find that member in this server.', 'error')],
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -289,7 +327,10 @@ export async function handlePerkCommand(
   });
 
   if (!pre.ok) {
-    await interaction.reply({ content: pre.message, flags: MessageFlags.Ephemeral });
+    await interaction.reply({
+      embeds: [buildNoticeEmbed('couldn’t redeem perk', pre.message, 'error')],
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
 
@@ -299,7 +340,7 @@ export async function handlePerkCommand(
   if (perk.name === 'set-nickname-1-week' && targetUser) {
     const modal = new ModalBuilder()
       .setCustomId(buildCustomId('perk_nick_modal', targetUser.id))
-      .setTitle(`Set Nickname (${perk.cost} tokens, 7 days)`);
+      .setTitle(`Set Nickname (${tokensText(perk.cost)}, 7 days)`);
 
     const nickInput = new TextInputBuilder()
       .setCustomId('new_nickname')
@@ -323,7 +364,10 @@ export async function handlePerkCommand(
   });
 
   if (!res.ok) {
-    await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+    await interaction.reply({
+      embeds: [buildNoticeEmbed('couldn’t redeem perk', res.message, 'error')],
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
 
@@ -337,7 +381,13 @@ export async function handlePerkCommand(
 
   const targetSuffix = targetUser ? ` on <@${targetUser.id}>` : '';
   await interaction.reply({
-    content: `<@${interaction.user.id}> burned **${perk.cost}** token(s) for perk **${perk.name}**${targetSuffix} — _${perk.description}_`,
+    embeds: [
+      buildNoticeEmbed(
+        `perk redeemed · ${perk.name}`,
+        `<@${interaction.user.id}> burned **${tokensText(perk.cost)}**${targetSuffix}\n╰ _${perk.description}_`,
+        'success',
+      ),
+    ],
   });
 
   await ctx.ledger?.postPerkBurn({
@@ -356,7 +406,7 @@ export async function handlePerkNicknameModal(
   const newNick = interaction.fields.getTextInputValue('new_nickname').trim();
   if (!newNick || newNick.length > 32) {
     await interaction.reply({
-      content: 'Nickname must be between 1 and 32 characters.',
+      embeds: [buildNoticeEmbed('invalid nickname', 'nickname must be between 1 and 32 characters.', 'error')],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -371,7 +421,7 @@ export async function handlePerkNicknameModal(
       guild.members.cache.get(targetUserId) ?? (await guild.members.fetch(targetUserId));
   } catch {
     await interaction.editReply({
-      content: 'Target member is no longer in the server.',
+      embeds: [buildNoticeEmbed('member left', 'that member is no longer in the server.', 'error')],
     });
     return;
   }
@@ -387,7 +437,9 @@ export async function handlePerkNicknameModal(
     targetIsOwner,
   });
   if (!pre.ok) {
-    await interaction.editReply({ content: pre.message });
+    await interaction.editReply({
+      embeds: [buildNoticeEmbed('couldn’t redeem perk', pre.message, 'error')],
+    });
     return;
   }
 
@@ -405,7 +457,13 @@ export async function handlePerkNicknameModal(
       error: err instanceof Error ? err.message : String(err),
     });
     await interaction.editReply({
-      content: 'Discord rejected the nickname change (check bot permissions / role hierarchy). No tokens were burned.',
+      embeds: [
+        buildNoticeEmbed(
+          'couldn’t rename member',
+          'Discord rejected the nickname change (check bot permissions / role order). no tokens were spent.',
+          'error',
+        ),
+      ],
     });
     return;
   }
@@ -421,13 +479,14 @@ export async function handlePerkNicknameModal(
   });
 
   if (!res.ok) {
-    // Rollback nickname if DB transaction rejected (e.g., concurrent spend)
     try {
       await targetMember.setNickname(previousNickname, 'Favor Tokens rollback');
     } catch {
       // ignore rollback failure
     }
-    await interaction.editReply({ content: res.message });
+    await interaction.editReply({
+      embeds: [buildNoticeEmbed('couldn’t redeem perk', res.message, 'error')],
+    });
     return;
   }
 
@@ -439,7 +498,13 @@ export async function handlePerkNicknameModal(
   });
 
   await interaction.editReply({
-    content: `<@${interaction.user.id}> burned **${res.data.cost}** token(s) to rename <@${targetUserId}> to **${newNick}** for 7 days!`,
+    embeds: [
+      buildNoticeEmbed(
+        'nickname changed · 7 days',
+        `<@${interaction.user.id}> burned **${tokensText(res.data.cost)}** to rename <@${targetUserId}> to **${newNick}**\n╰ reverts automatically in 7 days`,
+        'success',
+      ),
+    ],
   });
 
   await ctx.ledger?.postPerkBurn({

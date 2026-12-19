@@ -3,6 +3,8 @@ import { BotContext } from './context.js';
 import { parseCustomId } from './custom-ids.js';
 import {
   handleBalanceCommand,
+  handleHelpButton,
+  handleHelpCommand,
   handleInboxCommand,
   handleRequestCommand,
   handleSetupCommand,
@@ -22,6 +24,7 @@ import {
   handleSeasonResetButton,
   handleSeasonResetCommand,
 } from './handlers/admin.js';
+import { buildNoticeEmbed } from './theme.js';
 import { logger } from '../logger.js';
 
 export async function routeInteraction(interaction: Interaction, ctx: BotContext): Promise<void> {
@@ -57,6 +60,9 @@ export async function routeInteraction(interaction: Interaction, ctx: BotContext
         case 'setup':
           await handleSetupCommand(interaction, ctx);
           return;
+        case 'help':
+          await handleHelpCommand(interaction, ctx);
+          return;
         case 'season-reset':
           await handleSeasonResetCommand(interaction, ctx);
           return;
@@ -64,7 +70,10 @@ export async function routeInteraction(interaction: Interaction, ctx: BotContext
           await handleAdminAuditCommand(interaction, ctx);
           return;
         default:
-          await interaction.reply({ content: 'Unknown subcommand.', flags: MessageFlags.Ephemeral });
+          await interaction.reply({
+            embeds: [buildNoticeEmbed('unknown command', 'try `/favor help` to see all commands.', 'error')],
+            flags: MessageFlags.Ephemeral,
+          });
           return;
       }
     }
@@ -73,6 +82,10 @@ export async function routeInteraction(interaction: Interaction, ctx: BotContext
       const parsed = parseCustomId(interaction.customId);
       if (!parsed) return;
 
+      if (parsed.action === 'help') {
+        await handleHelpButton(interaction, parsed.id, ctx);
+        return;
+      }
       if (parsed.action === 'setup_nick_optout') {
         await handleSetupButton(interaction, ctx);
         return;
@@ -118,12 +131,16 @@ export async function routeInteraction(interaction: Interaction, ctx: BotContext
       error: err instanceof Error ? err.message : String(err),
     });
     if (interaction.isRepliable()) {
-      const msg = 'An unexpected error occurred while handling that action.';
+      const embed = buildNoticeEmbed(
+        'something went wrong',
+        'an unexpected error happened while handling that action. try again in a second.',
+        'error',
+      );
       try {
         if (interaction.replied || interaction.deferred) {
-          await interaction.followUp({ content: msg, flags: MessageFlags.Ephemeral });
+          await interaction.followUp({ embeds: [embed], flags: MessageFlags.Ephemeral });
         } else {
-          await interaction.reply({ content: msg, flags: MessageFlags.Ephemeral });
+          await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
         }
       } catch {
         // ignore reply failure

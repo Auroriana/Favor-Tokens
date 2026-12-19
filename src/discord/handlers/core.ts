@@ -1,6 +1,7 @@
 import {
   ActionRowBuilder,
   ButtonBuilder,
+  ButtonInteraction,
   ButtonStyle,
   ChatInputCommandInteraction,
   EmbedBuilder,
@@ -11,11 +12,15 @@ import { buildCustomId } from '../custom-ids.js';
 import { trySendDm } from '../dm.js';
 import {
   buildBalanceEmbed,
+  buildHelpButtons,
+  buildHelpEmbed,
   buildTradeButtons,
   buildTradeEmbed,
   buildWagerButtons,
   buildWagerEmbed,
+  HelpTab,
 } from '../embeds.js';
+import { buildNoticeEmbed, THEME, tokensText } from '../theme.js';
 import { logger } from '../../logger.js';
 
 export async function handleRequestCommand(
@@ -29,14 +34,14 @@ export async function handleRequestCommand(
 
   if (target.bot) {
     await interaction.reply({
-      content: 'You cannot request a favor from a bot.',
+      embeds: [buildNoticeEmbed('can’t do that', 'you can’t request a favor from a bot.', 'error')],
       flags: MessageFlags.Ephemeral,
     });
     return;
   }
   if (target.id === interaction.user.id) {
     await interaction.reply({
-      content: 'You cannot request a favor from yourself.',
+      embeds: [buildNoticeEmbed('can’t do that', 'you can’t request a favor from yourself.', 'error')],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -52,7 +57,10 @@ export async function handleRequestCommand(
   });
 
   if (!res.ok) {
-    await interaction.reply({ content: res.message, flags: MessageFlags.Ephemeral });
+    await interaction.reply({
+      embeds: [buildNoticeEmbed('couldn’t create favor', res.message, 'error')],
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
 
@@ -71,7 +79,7 @@ export async function handleRequestCommand(
     const dmEmbed = buildTradeEmbed(trade, true);
     const dmRows = buildTradeButtons(trade, target.id);
     const dmRes = await trySendDm(ctx.client, ctx.economy, target.id, {
-      content: `You have a new **private favor** request from <@${interaction.user.id}>. (Warning: if this trade is ever disputed, its details will be revealed to eligible voters.)`,
+      content: `🌙 <@${interaction.user.id}> sent you a **private favor** request!`,
       embeds: [dmEmbed],
       components: dmRows,
     });
@@ -79,9 +87,17 @@ export async function handleRequestCommand(
     if (dmRes.ok && dmRes.messageId) {
       ctx.trades.setMessageIds(trade.id, { dmMessageId: dmRes.messageId });
       await interaction.editReply({
-        content:
-          `Private Favor #${trade.id} sent to <@${target.id}> via DM and added to their \`/favor inbox\` (${amount} token(s) locked in escrow).\n` +
-          `⚠️ **Privacy note:** Private favors are hidden from the public ledger, but if disputed, task details and parties are revealed to eligible voters.`,
+        embeds: [
+          buildNoticeEmbed(
+            `private favor #${trade.id} sent`,
+            [
+              `sent to <@${target.id}> via DM and added to their \`/favor inbox\`.`,
+              `╰ **${tokensText(amount)}** put on hold until it wraps up.`,
+            ].join('\n'),
+            'success',
+            'private · hidden from #favor-ledger, but if disputed, details are shown privately to eligible voters',
+          ),
+        ],
       });
       return;
     }
@@ -94,11 +110,18 @@ export async function handleRequestCommand(
         .setStyle(ButtonStyle.Primary),
     );
     await interaction.editReply({
-      content:
-        `Private Favor #${trade.id} created (${amount} token(s) locked in escrow), and placed in <@${target.id}>'s \`/favor inbox\`, ` +
-        `but I could not DM them (${dmRes.cannotDm ? 'their DMs are closed — Discord error 50007' : 'DM delivery failed'}).\n` +
-        `You can switch this favor to public below, or let them know to check \`/favor inbox\`.\n` +
-        `⚠️ **Privacy note:** If a private favor is disputed, details are revealed to eligible voters.`,
+      embeds: [
+        buildNoticeEmbed(
+          `private favor #${trade.id} created (DM blocked)`,
+          [
+            `placed in <@${target.id}>’s \`/favor inbox\` (**${tokensText(amount)}** put on hold).`,
+            `╰ couldn’t DM them (${dmRes.cannotDm ? 'their DMs are closed' : 'DM delivery failed'}).`,
+            `╰ tap **Switch to Public** below or tell them to check \`/favor inbox\`.`,
+          ].join('\n'),
+          'warn',
+          'private · if disputed, details are shown privately to eligible voters',
+        ),
+      ],
       components: [switchRow],
     });
     return;
@@ -108,7 +131,7 @@ export async function handleRequestCommand(
   const embed = buildTradeEmbed(trade, false);
   const rows = buildTradeButtons(trade);
   const replyMsg = await interaction.reply({
-    content: `<@${target.id}>, <@${interaction.user.id}> requested a favor!`,
+    content: `<@${target.id}>`,
     embeds: [embed],
     components: rows,
     fetchReply: true,
@@ -128,7 +151,13 @@ export async function handleInboxCommand(
 
   if (openTrades.length === 0 && openWagers.length === 0) {
     await interaction.reply({
-      content: 'Your inbox is empty — no pending, active, or awaiting-action favors, bounties, or wagers.',
+      embeds: [
+        buildNoticeEmbed(
+          'your inbox is clear',
+          'no open favors, bounties, or wagers right now.\n╰ try `/favor request`, `/favor bounty`, or `/favor wager` to start one 🩵',
+          'info',
+        ),
+      ],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -162,13 +191,13 @@ export async function handleInboxCommand(
   }
 
   const totalCount = openTrades.length + openWagers.length;
-  const note =
+  const header =
     totalCount > embeds.length
-      ? `Showing ${embeds.length} of ${totalCount} open items. Resolve items above to view the rest.`
-      : `You have **${totalCount}** open item(s) in your inbox:`;
+      ? `✦ showing **${embeds.length}** of **${totalCount}** open deals`
+      : `✦ you have **${totalCount}** open deal${totalCount === 1 ? '' : 's'}`;
 
   await interaction.reply({
-    content: note,
+    content: header,
     embeds,
     components: rows,
     flags: MessageFlags.Ephemeral,
@@ -182,7 +211,13 @@ export async function handleBalanceCommand(
   const user = ctx.economy.ensureUser(interaction.user.id);
   const now = ctx.clock.now();
   const monthlyBonuses = ctx.economy.getMonthlyBonusCount(user.user_id, now);
-  const embed = buildBalanceEmbed(user, monthlyBonuses, now, ctx.cfg);
+  const embed = buildBalanceEmbed(
+    user,
+    monthlyBonuses,
+    now,
+    ctx.cfg,
+    interaction.user.displayAvatarURL({ size: 128 }),
+  );
   await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 }
 
@@ -193,31 +228,73 @@ export async function handleSetupCommand(
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   const user = ctx.economy.ensureUser(interaction.user.id);
-  const dmRes = await trySendDm(
-    ctx.client,
-    ctx.economy,
-    interaction.user.id,
-    'Favor Tokens test DM succeeded! You will receive notifications for private favors and reminders here. Your `/favor inbox` is always the source of truth.',
-  );
+  const dmRes = await trySendDm(ctx.client, ctx.economy, interaction.user.id, {
+    embeds: [
+      buildNoticeEmbed(
+        'test DM connected 🩵',
+        'you’re all set! you’ll get private favor alerts and auto-timer reminders here.\n╰ `/favor inbox` is always the source of truth.',
+        'success',
+      ),
+    ],
+  });
 
   const refreshed = ctx.economy.getUser(interaction.user.id) ?? user;
   const toggleBtn = new ButtonBuilder()
     .setCustomId(buildCustomId('setup_nick_optout', '0'))
     .setLabel(
-      refreshed.nickname_opt_out ? 'Re-enable Nickname Perk on Me' : 'Opt Out of Nickname Perk',
+      refreshed.nickname_opt_out ? 'Allow Nickname Perk on Me' : 'Opt Out of Nickname Perk',
     )
-    .setStyle(refreshed.nickname_opt_out ? ButtonStyle.Success : ButtonStyle.Secondary);
+    .setStyle(refreshed.nickname_opt_out ? ButtonStyle.Primary : ButtonStyle.Secondary);
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(toggleBtn);
+  const botAvatar = ctx.client.user?.displayAvatarURL({ size: 128 });
 
-  const statusMsg = dmRes.ok
-    ? 'Test DM delivered! Your DM status is recorded as **enabled**.'
-    : 'Could not deliver a test DM (your DMs appear disabled for this server). Your DM status is recorded as **disabled** — you can still manage everything via `/favor inbox`.';
+  const embed = new EmbedBuilder()
+    .setColor(THEME.SKY)
+    .setTitle('↳ ˚ setup complete ✦')
+    .setDescription(
+      [
+        dmRes.ok
+          ? '🩵 test DM delivered — your DMs are **on**!'
+          : '🌙 couldn’t deliver a test DM — your DMs are **off** *(you can still do everything in `/favor inbox`)*',
+        '',
+        `01 · **wallet:** **${tokensText(refreshed.balance)}**`,
+        `02 · **nickname perk:** \`${refreshed.nickname_opt_out ? 'opted out' : 'allowed'}\``,
+      ].join('\n'),
+    )
+    .setFooter({ text: 'use /favor help anytime for a quick guide' });
+
+  if (botAvatar) embed.setThumbnail(botAvatar);
 
   await interaction.editReply({
-    content:
-      `${statusMsg}\n` +
-      `Balance: **${refreshed.balance}** token(s) | Nickname perk opt-out: **${refreshed.nickname_opt_out ? 'Opted Out' : 'Allowed'}**`,
+    embeds: [embed],
     components: [row],
   });
+}
+
+export async function handleHelpCommand(
+  interaction: ChatInputCommandInteraction,
+  ctx: BotContext,
+): Promise<void> {
+  const botAvatar = ctx.client.user?.displayAvatarURL({ size: 128 });
+  const embed = buildHelpEmbed('basics', ctx.perks, ctx.cfg, botAvatar);
+  const rows = buildHelpButtons('basics');
+  await interaction.reply({
+    embeds: [embed],
+    components: rows,
+    flags: MessageFlags.Ephemeral,
+  });
+}
+
+export async function handleHelpButton(
+  interaction: ButtonInteraction,
+  tabId: string,
+  ctx: BotContext,
+): Promise<void> {
+  const tab: HelpTab =
+    tabId === 'deals' || tabId === 'perks' || tabId === 'rules' ? tabId : 'basics';
+  const botAvatar = ctx.client.user?.displayAvatarURL({ size: 128 });
+  const embed = buildHelpEmbed(tab, ctx.perks, ctx.cfg, botAvatar);
+  const rows = buildHelpButtons(tab);
+  await interaction.update({ embeds: [embed], components: rows });
 }

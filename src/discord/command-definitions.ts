@@ -121,6 +121,10 @@ export function buildFavorCommand(perks: PerkDefinition[]): SlashCommandBuilder 
   );
 
   cmd.addSubcommand((sub) =>
+    sub.setName('help').setDescription('Quick guide on how Favor Tokens works'),
+  );
+
+  cmd.addSubcommand((sub) =>
     sub
       .setName('season-reset')
       .setDescription('Admin only: snapshot season stats and reset balances to starting grant'),

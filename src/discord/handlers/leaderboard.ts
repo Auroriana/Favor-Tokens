@@ -1,52 +1,75 @@
 import { ChatInputCommandInteraction, EmbedBuilder } from 'discord.js';
 import { BotContext } from '../context.js';
-import { LeaderboardService } from '../../services/leaderboard.js';
+import { LeaderboardReport, LeaderboardService } from '../../services/leaderboard.js';
+import { THEME } from '../theme.js';
+
+export function buildLeaderboardEmbed(
+  lb: LeaderboardReport,
+  botAvatarUrl?: string,
+): EmbedBuilder {
+  const activeStats = lb.stats.filter(
+    (s) => s.favorsCompletedRaw > 0 || s.tokensBurned > 0 || s.wagersWon > 0,
+  );
+
+  const topHelper =
+    lb.mostFavorsWinners.length > 0
+      ? lb.mostFavorsWinners
+          .map(
+            (w) =>
+              `<@${w.userId}> · **${w.favorsCompletedCapped}** favor${w.favorsCompletedCapped === 1 ? '' : 's'} *(${w.uniqueRequestors} ${w.uniqueRequestors === 1 ? 'friend' : 'friends'})*`,
+          )
+          .join(', ')
+      : '_up for grabs_';
+
+  const topSpender =
+    lb.mostBurnedWinners.length > 0
+      ? lb.mostBurnedWinners
+          .map((w) => `<@${w.userId}> · **${w.tokensBurned}** burned`)
+          .join(', ')
+      : '_up for grabs_';
+
+  const lines: string[] = [
+    `💎 **top helper** — ${topHelper}`,
+    `🫧 **top spender** — ${topSpender}`,
+    '',
+  ];
+
+  if (activeStats.length === 0) {
+    lines.push(
+      '╰ no activity yet this season — try `/favor request` or `/favor bounty` to kick things off 🩵',
+    );
+  } else {
+    lines.push('**rankings**');
+    const medals = ['01', '02', '03'];
+    activeStats.slice(0, 12).forEach((s, i) => {
+      const rank = medals[i] ?? String(i + 1).padStart(2, '0');
+      const parts = [`**${s.favorsCompletedCapped}** favors`];
+      if (s.tokensBurned > 0) parts.push(`**${s.tokensBurned}** burned`);
+      if (s.wagersWon > 0) parts.push(`**${s.wagersWon}** wager${s.wagersWon === 1 ? '' : 's'}`);
+      lines.push(`\`${rank}\` · <@${s.userId}> — ${parts.join(' · ')}`);
+    });
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(THEME.SKY)
+    .setTitle(`↳ ˚ season ${lb.seasonId} · leaderboard ✦`)
+    .setDescription(lines.join('\n'))
+    .setFooter({ text: '1 counted favor per pair each week · only perk burns count' });
+
+  if (botAvatarUrl) {
+    embed.setThumbnail(botAvatarUrl);
+  }
+
+  return embed;
+}
 
 export async function handleLeaderboardCommand(
   interaction: ChatInputCommandInteraction,
   ctx: BotContext,
 ): Promise<void> {
   const lb = new LeaderboardService(ctx.db).computeLeaderboard();
-
-  const favorsTitleText =
-    lb.mostFavorsWinners.length > 0
-      ? lb.mostFavorsWinners
-          .map(
-            (w) =>
-              `<@${w.userId}> — **${w.favorsCompletedCapped}** pair-capped (${w.uniqueRequestors} unique requestor(s))`,
-          )
-          .join('\n')
-      : '_No completed favors yet this season._';
-
-  const burnedTitleText =
-    lb.mostBurnedWinners.length > 0
-      ? lb.mostBurnedWinners
-          .map((w) => `<@${w.userId}> — **${w.tokensBurned}** token(s) burned on perks`)
-          .join('\n')
-      : '_No perk tokens burned yet this season._';
-
-  const rows = lb.stats
-    .filter((s) => s.favorsCompletedRaw > 0 || s.tokensBurned > 0 || s.wagersWon > 0)
-    .slice(0, 15)
-    .map(
-      (s, i) =>
-        `${i + 1}. <@${s.userId}> — Capped Favors: **${s.favorsCompletedCapped}** (raw: ${s.favorsCompletedRaw}, unique reqs: ${s.uniqueRequestors}) | Burned: **${s.tokensBurned}** | Wagers Won: **${s.wagersWon}**`,
-    );
-
-  const embed = new EmbedBuilder()
-    .setTitle(`Favor Tokens — Season ${lb.seasonId} Leaderboard`)
-    .setColor(0xf1c40f)
-    .addFields(
-      { name: '🏆 Most Favors Completed (Pair-Capped)', value: favorsTitleText },
-      { name: '🔥 Most Tokens Burned (Perks Only)', value: burnedTitleText },
-      {
-        name: 'Season Stats',
-        value: rows.length > 0 ? rows.join('\n') : '_No activity recorded yet this season._',
-      },
-    )
-    .setFooter({
-      text: 'Pair cap: only the first completed favor/bounty per unordered user pair per Manila-week counts. Unspent balance never counts.',
-    });
+  const botAvatar = ctx.client.user?.displayAvatarURL({ size: 128 });
+  const embed = buildLeaderboardEmbed(lb, botAvatar);
 
   // Public command (not ephemeral)
   await interaction.reply({ embeds: [embed], allowedMentions: { parse: [] } });

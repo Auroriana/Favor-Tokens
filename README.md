@@ -94,6 +94,7 @@ npm start
 | `/favor balance` | Ephemeral | Shows balance, locked escrow, available balance, DM status, monthly bonuses, and lockout timer. |
 | `/favor leaderboard` | Public | Current season titles (pair-capped favors, perk burns) and raw stats. |
 | `/favor setup` | Ephemeral | Sends a test DM, records DM status, and lets you toggle nickname perk opt-out. |
+| `/favor help` | Ephemeral | Interactive 4-tab quick guide (Overview, How Deals Work, Perks & Bonuses, Rules & Limits). |
 | `/favor season-reset` | Ephemeral (Admin only) | Double-confirmed, idempotent season snapshot & reset; announces winners in `#favor-ledger`. |
 | `/favor admin-audit` | Ephemeral (Admin only) | Ledger consistency check, reciprocal/net-zero pair flags, unusual title activity, and telemetry. Never posts publicly. |
 

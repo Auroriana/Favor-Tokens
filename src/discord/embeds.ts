@@ -4,122 +4,122 @@ import {
   ButtonStyle,
   EmbedBuilder,
 } from 'discord.js';
-import { ECONOMY, EconomyConfig } from '../config.js';
+import { ECONOMY, EconomyConfig, PerkDefinition } from '../config.js';
 import { formatDiscordTimestamp } from '../time.js';
 import { TradeRow } from '../services/trades.js';
 import { WagerRow } from '../services/wagers.js';
 import { VoteRow } from '../services/votes.js';
 import { getAvailableBalance, isLockedOut, UserRow } from '../services/economy.js';
 import { buildCustomId } from './custom-ids.js';
+import { THEME, tokensText } from './theme.js';
 
-export function buildTradeEmbed(trade: TradeRow, includePrivateWarning = false): EmbedBuilder {
-  const titlePrefix =
-    trade.kind === 'bounty'
-      ? `Bounty #${trade.id}`
-      : trade.is_private
-        ? `Private Favor #${trade.id}`
-        : `Favor #${trade.id}`;
+export type HelpTab = 'basics' | 'deals' | 'perks' | 'rules';
 
-  const colorMap: Record<string, number> = {
-    pending: 0xf1c40f,
-    accepted: 0x3498db,
-    started: 0x9b59b6,
-    completion_pending: 0x1abc9c,
-    flake_pending: 0xe67e22,
-    disputed: 0xe74c3c,
-    completed: 0x2ecc71,
-    auto_completed: 0x2ecc71,
-    resolved_completed: 0x2ecc71,
-    cancelled_after_start: 0x2ecc71,
-    flaked: 0xc0392b,
-    resolved_flaked: 0xc0392b,
-    declined: 0x95a5a6,
-    expired: 0x95a5a6,
-    cancelled: 0x95a5a6,
-    cancelled_prestart: 0x95a5a6,
-    expired_nostart: 0x95a5a6,
-    void: 0x95a5a6,
-  };
-
-  const embed = new EmbedBuilder()
-    .setTitle(`${titlePrefix} — ${trade.amount} token(s)`)
-    .setColor(colorMap[trade.status] ?? 0x95a5a6)
-    .addFields(
-      { name: 'Requestor', value: `<@${trade.requestor_id}>`, inline: true },
-      {
-        name: trade.kind === 'bounty' ? 'Claimer' : 'Target',
-        value: trade.acceptor_id ? `<@${trade.acceptor_id}>` : '_Unclaimed_',
-        inline: true,
-      },
-      { name: 'Status', value: formatTradeStatus(trade), inline: true },
-      { name: 'Task', value: trade.description },
-    );
-
-  if (trade.status === 'accepted') {
-    const reqCheck = trade.requestor_confirmed_start ? 'Confirmed' : 'Waiting';
-    const accCheck = trade.acceptor_confirmed_start ? 'Confirmed' : 'Waiting';
-    embed.addFields({
-      name: 'Start Confirmation',
-      value: `Requestor: **${reqCheck}** | Acceptor: **${accCheck}**`,
-    });
+function tradeColor(status: TradeRow['status']): number {
+  switch (status) {
+    case 'pending':
+      return THEME.ICE;
+    case 'accepted':
+      return THEME.SKY;
+    case 'started':
+    case 'completion_pending':
+      return THEME.AZURE;
+    case 'completed':
+    case 'auto_completed':
+    case 'resolved_completed':
+    case 'cancelled_after_start':
+      return THEME.SAPPHIRE;
+    case 'disputed':
+      return THEME.INDIGO;
+    case 'flake_pending':
+    case 'flaked':
+    case 'resolved_flaked':
+      return THEME.ALERT;
+    default:
+      return THEME.SLATE;
   }
-
-  if (trade.expires_at) {
-    embed.addFields({
-      name: 'Next Auto-Action / Deadline',
-      value: formatDiscordTimestamp(trade.expires_at, 'R'),
-      inline: true,
-    });
-  }
-
-  if (includePrivateWarning && trade.is_private === 1) {
-    embed.setFooter({
-      text: 'Private favor: hidden from public ledger, but if disputed, details are revealed to eligible voters via View Evidence.',
-    });
-  }
-
-  return embed;
 }
 
 export function formatTradeStatus(trade: TradeRow): string {
   switch (trade.status) {
     case 'pending':
-      return trade.kind === 'bounty' ? 'Open Bounty' : 'Pending Acceptance';
+      return trade.kind === 'bounty' ? 'open bounty' : 'waiting for reply';
     case 'accepted':
-      return 'Accepted (Awaiting Start Confirmation)';
+      return 'accepted · confirm start';
     case 'started':
-      return 'Started (In Progress)';
+      return 'in progress';
     case 'completion_pending':
-      return 'Completion Reported (Awaiting Confirmation)';
+      return 'marked done · awaiting confirm';
     case 'flake_pending':
-      return 'Flake Claimed (Awaiting Response)';
+      return 'flake claimed · awaiting reply';
     case 'disputed':
-      return 'Disputed (Group Vote Open)';
+      return 'disputed · vote open';
     case 'completed':
-      return 'Completed';
+      return 'completed';
     case 'auto_completed':
-      return 'Auto-Completed';
+      return 'auto-completed';
     case 'resolved_completed':
-      return 'Resolved: Completed';
+      return 'resolved · completed';
     case 'flaked':
-      return 'Flaked';
+      return 'flaked';
     case 'resolved_flaked':
-      return 'Resolved: Flaked';
+      return 'resolved · flaked';
     case 'declined':
-      return 'Declined';
+      return 'declined';
     case 'expired':
-      return 'Expired';
+      return 'expired';
     case 'cancelled':
-      return 'Cancelled';
+      return 'cancelled';
     case 'cancelled_prestart':
-      return 'Cancelled (Pre-Start)';
+      return 'cancelled before start';
     case 'expired_nostart':
-      return 'Expired (Never Started)';
+      return 'expired · never started';
     case 'cancelled_after_start':
-      return 'Cancelled After Start (Paid)';
+      return 'cancelled after start · paid';
     case 'void':
-      return 'Void (Refunded)';
+      return 'void · refunded';
   }
+}
+
+export function buildTradeEmbed(trade: TradeRow, includePrivateWarning = false): EmbedBuilder {
+  const icon = trade.kind === 'bounty' ? '🫧' : trade.is_private ? '🌙' : '✦';
+  const kindLabel =
+    trade.kind === 'bounty'
+      ? `bounty #${trade.id}`
+      : trade.is_private
+        ? `private favor #${trade.id}`
+        : `favor #${trade.id}`;
+
+  const targetText = trade.acceptor_id ? `<@${trade.acceptor_id}>` : '_anyone can claim_';
+  const lines: string[] = [
+    `<@${trade.requestor_id}> → ${targetText}  ·  **${tokensText(trade.amount)}**`,
+    `> ${trade.description}`,
+    '',
+    `╰ ✦ **status:** \`${formatTradeStatus(trade)}\``,
+  ];
+
+  if (trade.status === 'accepted') {
+    const reqMark = trade.requestor_confirmed_start ? '✓ ready' : '○ waiting';
+    const accMark = trade.acceptor_confirmed_start ? '✓ ready' : '○ waiting';
+    lines.push(`╰ ✦ **start check:** requestor \`${reqMark}\` · helper \`${accMark}\``);
+  }
+
+  if (trade.expires_at) {
+    lines.push(`╰ ✦ **timer:** ${formatDiscordTimestamp(trade.expires_at, 'R')}`);
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(tradeColor(trade.status))
+    .setTitle(`${icon} ${kindLabel} · ${tokensText(trade.amount)}`)
+    .setDescription(lines.join('\n'));
+
+  if (includePrivateWarning && trade.is_private === 1) {
+    embed.setFooter({
+      text: 'private · hidden from #favor-ledger, but if disputed, details are shown privately to eligible voters',
+    });
+  }
+
+  return embed;
 }
 
 export function buildTradeButtons(
@@ -137,7 +137,7 @@ export function buildTradeButtons(
           new ButtonBuilder()
             .setCustomId(buildCustomId('trade_claim', trade.id))
             .setLabel('Claim Bounty')
-            .setStyle(ButtonStyle.Success),
+            .setStyle(ButtonStyle.Primary),
         );
       }
       if (isReq) {
@@ -154,11 +154,11 @@ export function buildTradeButtons(
           new ButtonBuilder()
             .setCustomId(buildCustomId('trade_accept', trade.id))
             .setLabel('Accept')
-            .setStyle(ButtonStyle.Success),
+            .setStyle(ButtonStyle.Primary),
           new ButtonBuilder()
             .setCustomId(buildCustomId('trade_decline', trade.id))
             .setLabel('Decline')
-            .setStyle(ButtonStyle.Danger),
+            .setStyle(ButtonStyle.Secondary),
         );
       }
       if (isReq) {
@@ -196,8 +196,8 @@ export function buildTradeButtons(
       buttons.push(
         new ButtonBuilder()
           .setCustomId(buildCustomId('trade_complete', trade.id))
-          .setLabel('Complete')
-          .setStyle(ButtonStyle.Success),
+          .setLabel('Mark Complete')
+          .setStyle(ButtonStyle.Primary),
       );
     }
     if (isReq) {
@@ -208,7 +208,7 @@ export function buildTradeButtons(
           .setStyle(ButtonStyle.Danger),
         new ButtonBuilder()
           .setCustomId(buildCustomId('trade_cancel_after', trade.id))
-          .setLabel('Cancel (Pays Acceptor)')
+          .setLabel('Cancel (Pays Helper)')
           .setStyle(ButtonStyle.Secondary),
       );
     }
@@ -217,8 +217,8 @@ export function buildTradeButtons(
       buttons.push(
         new ButtonBuilder()
           .setCustomId(buildCustomId('trade_confirm', trade.id))
-          .setLabel('Confirm Complete')
-          .setStyle(ButtonStyle.Success),
+          .setLabel('Confirm Done')
+          .setStyle(ButtonStyle.Primary),
         new ButtonBuilder()
           .setCustomId(buildCustomId('trade_dispute', trade.id))
           .setLabel('Dispute')
@@ -234,7 +234,7 @@ export function buildTradeButtons(
           .setStyle(ButtonStyle.Danger),
         new ButtonBuilder()
           .setCustomId(buildCustomId('trade_flake_contest', trade.id))
-          .setLabel('Contest Flake')
+          .setLabel('Contest (Vote)')
           .setStyle(ButtonStyle.Primary),
       );
     }
@@ -244,34 +244,49 @@ export function buildTradeButtons(
   return [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(0, 5))];
 }
 
+function wagerColor(status: WagerRow['status']): number {
+  switch (status) {
+    case 'posted':
+      return THEME.ICE;
+    case 'active':
+    case 'winner_reported':
+      return THEME.AZURE;
+    case 'disputed':
+      return THEME.INDIGO;
+    case 'completed':
+    case 'auto_completed':
+    case 'resolved_completed':
+      return THEME.SAPPHIRE;
+    default:
+      return THEME.SLATE;
+  }
+}
+
 export function buildWagerEmbed(wager: WagerRow): EmbedBuilder {
-  const embed = new EmbedBuilder()
-    .setTitle(`Wager #${wager.id} — ${wager.amount} token(s) each (pot: ${wager.amount * 2})`)
-    .setColor(wager.status === 'active' ? 0x9b59b6 : wager.status === 'posted' ? 0xf1c40f : 0x2ecc71)
-    .addFields(
-      { name: 'Creator', value: `<@${wager.creator_id}>`, inline: true },
-      { name: 'Opponent', value: `<@${wager.opponent_id}>`, inline: true },
-      { name: 'Status', value: wager.status.replace(/_/g, ' '), inline: true },
-      { name: 'Terms', value: wager.description },
-    );
+  const statusLabel = wager.status.replace(/_/g, ' ');
+  const lines: string[] = [
+    `<@${wager.creator_id}> vs <@${wager.opponent_id}>  ·  **${tokensText(wager.amount)}** each *(pot: ${wager.amount * 2})*`,
+    `> ${wager.description}`,
+    '',
+    `╰ ✦ **status:** \`${statusLabel}\``,
+  ];
 
   if (wager.reported_winner_id && wager.status === 'winner_reported') {
-    embed.addFields({
-      name: 'Reported Winner',
-      value: `<@${wager.reported_winner_id}> (reported by <@${wager.reported_by_id}>)`,
-    });
+    lines.push(
+      `╰ ✦ **reported winner:** <@${wager.reported_winner_id}> *(by <@${wager.reported_by_id}>)*`,
+    );
   }
   if (wager.winner_id) {
-    embed.addFields({ name: 'Winner', value: `<@${wager.winner_id}>` });
+    lines.push(`╰ ✦ **winner:** <@${wager.winner_id}> 🏆`);
   }
   if (wager.expires_at) {
-    embed.addFields({
-      name: 'Deadline',
-      value: formatDiscordTimestamp(wager.expires_at, 'R'),
-      inline: true,
-    });
+    lines.push(`╰ ✦ **timer:** ${formatDiscordTimestamp(wager.expires_at, 'R')}`);
   }
-  return embed;
+
+  return new EmbedBuilder()
+    .setColor(wagerColor(wager.status))
+    .setTitle(`⚔️ wager #${wager.id} · ${wager.amount * 2} token pot`)
+    .setDescription(lines.join('\n'));
 }
 
 export function buildWagerButtons(
@@ -288,11 +303,11 @@ export function buildWagerButtons(
         new ButtonBuilder()
           .setCustomId(buildCustomId('wager_accept', wager.id))
           .setLabel('Accept Wager')
-          .setStyle(ButtonStyle.Success),
+          .setStyle(ButtonStyle.Primary),
         new ButtonBuilder()
           .setCustomId(buildCustomId('wager_decline', wager.id))
           .setLabel('Decline')
-          .setStyle(ButtonStyle.Danger),
+          .setStyle(ButtonStyle.Secondary),
       );
     }
     if (isCreator) {
@@ -308,11 +323,11 @@ export function buildWagerButtons(
       buttons.push(
         new ButtonBuilder()
           .setCustomId(buildCustomId('wager_win_creator', wager.id))
-          .setLabel('Report Creator Won')
+          .setLabel('Creator Won')
           .setStyle(ButtonStyle.Primary),
         new ButtonBuilder()
           .setCustomId(buildCustomId('wager_win_opponent', wager.id))
-          .setLabel('Report Opponent Won')
+          .setLabel('Opponent Won')
           .setStyle(ButtonStyle.Primary),
       );
     }
@@ -326,10 +341,10 @@ export function buildWagerButtons(
         new ButtonBuilder()
           .setCustomId(buildCustomId('wager_confirm', wager.id))
           .setLabel('Confirm Winner')
-          .setStyle(ButtonStyle.Success),
+          .setStyle(ButtonStyle.Primary),
         new ButtonBuilder()
           .setCustomId(buildCustomId('wager_contest', wager.id))
-          .setLabel('Contest (Dispute)')
+          .setLabel('Contest (Vote)')
           .setStyle(ButtonStyle.Danger),
       );
     }
@@ -347,70 +362,73 @@ export function buildVoteEmbed(
   cfg: EconomyConfig = ECONOMY,
 ): EmbedBuilder {
   const isOpen = vote.status === 'open';
-  const embed = new EmbedBuilder().setColor(isOpen ? 0x5865f2 : 0x95a5a6);
+  const color = isOpen
+    ? vote.vote_type === 'bonus'
+      ? THEME.AZURE
+      : THEME.INDIGO
+    : vote.status === 'passed'
+      ? THEME.SAPPHIRE
+      : THEME.SLATE;
+
+  const embed = new EmbedBuilder().setColor(color);
+  const statusTag = isOpen ? 'open' : `${vote.status}${vote.outcome ? ` · ${vote.outcome}` : ''}`;
 
   if (vote.vote_type === 'bonus') {
-    embed
-      .setTitle(`Group Bonus Vote #${vote.id} (+${cfg.BONUS_AMOUNT} token)`)
-      .addFields(
-        { name: 'Proposed By', value: `<@${vote.proposer_id}>`, inline: true },
-        { name: 'Beneficiary', value: `<@${vote.beneficiary_id}>`, inline: true },
-        { name: 'Status', value: isOpen ? 'Open' : `${vote.status} (${vote.outcome ?? '-'})`, inline: true },
-        { name: 'Reason', value: vote.reason ?? '-' },
-        {
-          name: 'Tally',
-          value: `Yes: **${counts['yes'] ?? 0}** | No: **${counts['no'] ?? 0}** (Total: ${total}, Quorum: ${cfg.VOTE_QUORUM})`,
-        },
-      );
+    const lines = [
+      `<@${vote.proposer_id}> nominated <@${vote.beneficiary_id}> for **+${cfg.BONUS_AMOUNT} token**`,
+      `> ${vote.reason ?? '-'}`,
+      '',
+      `╰ ✦ **votes:** yes **${counts['yes'] ?? 0}** · no **${counts['no'] ?? 0}** *(need ${cfg.VOTE_QUORUM}+ total)*`,
+      `╰ ✦ **status:** \`${statusTag}\``,
+    ];
+    if (isOpen) lines.push(`╰ ✦ **closes:** ${formatDiscordTimestamp(vote.expires_at, 'R')}`);
+    embed.setTitle(`🩵 group bonus vote #${vote.id}`).setDescription(lines.join('\n'));
   } else if (vote.vote_type === 'trade_dispute') {
     const isPrivate = context.trade?.is_private === 1;
-    embed.setTitle(`Dispute Vote #${vote.id} — ${isPrivate ? 'Private Favor' : `Trade #${vote.ref_id}`}`);
+    const lines: string[] = [];
     if (isPrivate) {
-      embed.addFields({
-        name: 'Details',
-        value: 'This dispute is for a **private favor**. Eligible voters can click **View Evidence** below to inspect the task and parties privately.',
-      });
+      lines.push(
+        `this dispute is for a **private favor**.`,
+        `╰ eligible voters can tap **View Evidence** below to inspect it privately.`,
+      );
     } else if (context.trade) {
-      embed.addFields(
-        { name: 'Requestor', value: `<@${context.trade.requestor_id}>`, inline: true },
-        { name: 'Acceptor', value: `<@${context.trade.acceptor_id}>`, inline: true },
-        { name: 'Amount', value: `${context.trade.amount} token(s)`, inline: true },
-        { name: 'Task', value: context.trade.description },
+      lines.push(
+        `<@${context.trade.requestor_id}> → <@${context.trade.acceptor_id}>  ·  **${tokensText(context.trade.amount)}**`,
+        `> ${context.trade.description}`,
       );
     }
-    embed.addFields(
-      { name: 'Status', value: isOpen ? 'Open' : `${vote.status} (${vote.outcome ?? '-'})`, inline: true },
-      {
-        name: 'Tally',
-        value: `Completed: **${counts['completed'] ?? 0}** | Flaked: **${counts['flaked'] ?? 0}** | Void: **${counts['void'] ?? 0}** (Total: ${total}, Quorum: ${cfg.VOTE_QUORUM})`,
-      },
+    lines.push(
+      '',
+      `╰ ✦ **votes:** completed **${counts['completed'] ?? 0}** · flaked **${counts['flaked'] ?? 0}** · void **${counts['void'] ?? 0}** *(need ${cfg.VOTE_QUORUM}+)*`,
+      `╰ ✦ **status:** \`${statusTag}\``,
     );
+    if (isOpen) lines.push(`╰ ✦ **closes:** ${formatDiscordTimestamp(vote.expires_at, 'R')}`);
+    embed
+      .setTitle(`🗳️ dispute vote #${vote.id} · ${isPrivate ? 'private favor' : `trade #${vote.ref_id}`}`)
+      .setDescription(lines.join('\n'));
   } else {
-    embed.setTitle(`Wager Dispute Vote #${vote.id} — Wager #${vote.ref_id}`);
+    const lines: string[] = [];
     if (context.wager) {
-      embed.addFields(
-        { name: 'Creator', value: `<@${context.wager.creator_id}>`, inline: true },
-        { name: 'Opponent', value: `<@${context.wager.opponent_id}>`, inline: true },
-        { name: 'Pot', value: `${context.wager.amount * 2} token(s)`, inline: true },
-        { name: 'Terms', value: context.wager.description },
+      lines.push(
+        `<@${context.wager.creator_id}> vs <@${context.wager.opponent_id}>  ·  **${context.wager.amount * 2} token pot**`,
+        `> ${context.wager.description}`,
       );
     }
-    embed.addFields(
-      { name: 'Status', value: isOpen ? 'Open' : `${vote.status} (${vote.outcome ?? '-'})`, inline: true },
-      {
-        name: 'Tally',
-        value: `Creator Wins: **${counts['creator_wins'] ?? 0}** | Opponent Wins: **${counts['opponent_wins'] ?? 0}** | Void: **${counts['void'] ?? 0}** (Total: ${total}, Quorum: ${cfg.VOTE_QUORUM})`,
-      },
+    lines.push(
+      '',
+      `╰ ✦ **votes:** creator **${counts['creator_wins'] ?? 0}** · opponent **${counts['opponent_wins'] ?? 0}** · void **${counts['void'] ?? 0}** *(need ${cfg.VOTE_QUORUM}+)*`,
+      `╰ ✦ **status:** \`${statusTag}\``,
     );
+    if (isOpen) lines.push(`╰ ✦ **closes:** ${formatDiscordTimestamp(vote.expires_at, 'R')}`);
+    embed
+      .setTitle(`🗳️ wager dispute #${vote.id} · wager #${vote.ref_id}`)
+      .setDescription(lines.join('\n'));
   }
 
   if (isOpen) {
-    embed.addFields({
-      name: 'Closes',
-      value: formatDiscordTimestamp(vote.expires_at, 'R'),
-      inline: true,
+    embed.setFooter({
+      text: `involved members can't vote · you can change your vote until close (${total} cast)`,
     });
-    embed.setFooter({ text: 'Eligible voters exclude involved parties. You may change your vote until close.' });
   }
 
   return embed;
@@ -427,26 +445,26 @@ export function buildVoteButtons(
     buttons.push(
       new ButtonBuilder()
         .setCustomId(buildCustomId('vote_cast', vote.id, 'yes'))
-        .setLabel('Vote Yes')
-        .setStyle(ButtonStyle.Success),
+        .setLabel('Yes (+1)')
+        .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
         .setCustomId(buildCustomId('vote_cast', vote.id, 'no'))
-        .setLabel('Vote No')
-        .setStyle(ButtonStyle.Danger),
+        .setLabel('No')
+        .setStyle(ButtonStyle.Secondary),
     );
   } else if (vote.vote_type === 'trade_dispute') {
     buttons.push(
       new ButtonBuilder()
         .setCustomId(buildCustomId('vote_cast', vote.id, 'completed'))
-        .setLabel('Completed (Pay Acceptor)')
-        .setStyle(ButtonStyle.Success),
+        .setLabel('Completed (Pay)')
+        .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
         .setCustomId(buildCustomId('vote_cast', vote.id, 'flaked'))
-        .setLabel('Flaked (Refund + Penalty)')
+        .setLabel('Flaked (Penalty)')
         .setStyle(ButtonStyle.Danger),
       new ButtonBuilder()
         .setCustomId(buildCustomId('vote_cast', vote.id, 'void'))
-        .setLabel('Void (Refund Only)')
+        .setLabel('Void (Refund)')
         .setStyle(ButtonStyle.Secondary),
     );
     if (isPrivateTrade) {
@@ -454,22 +472,22 @@ export function buildVoteButtons(
         new ButtonBuilder()
           .setCustomId(buildCustomId('vote_evidence', vote.id))
           .setLabel('View Evidence')
-          .setStyle(ButtonStyle.Primary),
+          .setStyle(ButtonStyle.Secondary),
       );
     }
   } else {
     buttons.push(
       new ButtonBuilder()
         .setCustomId(buildCustomId('vote_cast', vote.id, 'creator_wins'))
-        .setLabel('Creator Wins')
+        .setLabel('Creator Won')
         .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
         .setCustomId(buildCustomId('vote_cast', vote.id, 'opponent_wins'))
-        .setLabel('Opponent Wins')
+        .setLabel('Opponent Won')
         .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
         .setCustomId(buildCustomId('vote_cast', vote.id, 'void'))
-        .setLabel('Void (Refund Both)')
+        .setLabel('Void (Refund)')
         .setStyle(ButtonStyle.Secondary),
     );
   }
@@ -477,50 +495,206 @@ export function buildVoteButtons(
   return [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)];
 }
 
+/**
+ * Simplified, plain-English wallet card (no "escrow" jargon).
+ */
 export function buildBalanceEmbed(
   user: UserRow,
   monthlyBonusCount: number,
   now: number,
   cfg: EconomyConfig = ECONOMY,
+  avatarUrl?: string,
 ): EmbedBuilder {
   const available = getAvailableBalance(user);
+  const maxSpendWithDebt = Math.max(0, available - cfg.DEBT_FLOOR);
   const lockedOut = isLockedOut(user, now);
-  const capText =
+
+  const bonusText =
     cfg.BONUS_MONTHLY_CAP === null
-      ? `${monthlyBonusCount} (uncapped)`
-      : `${monthlyBonusCount} / ${cfg.BONUS_MONTHLY_CAP}`;
+      ? `${monthlyBonusCount} this month`
+      : `${monthlyBonusCount}/${cfg.BONUS_MONTHLY_CAP} this month`;
 
-  const dmLabel =
+  const dmText =
     user.dm_status === 'enabled'
-      ? 'Enabled'
+      ? 'on'
       : user.dm_status === 'disabled'
-        ? 'Disabled (use /favor inbox)'
-        : 'Not tested (run /favor setup)';
+        ? 'off (use /favor inbox)'
+        : 'not tested';
 
-  return new EmbedBuilder()
-    .setTitle('Your Favor Tokens Balance')
-    .setColor(lockedOut ? 0xe74c3c : 0x5865f2)
-    .addFields(
-      { name: 'Balance', value: `**${user.balance}** token(s)`, inline: true },
-      { name: 'Locked in Escrow', value: `**${user.locked}** token(s)`, inline: true },
-      { name: 'Available', value: `**${available}** (floor: ${cfg.DEBT_FLOOR})`, inline: true },
-      { name: 'DM Status', value: dmLabel, inline: true },
-      { name: 'Group Bonuses (This Month)', value: capText, inline: true },
-      {
-        name: 'Lockout Status',
-        value:
-          lockedOut && user.locked_out_until
-            ? `Locked out until ${formatDiscordTimestamp(user.locked_out_until, 'f')} (${formatDiscordTimestamp(user.locked_out_until, 'R')})`
-            : 'None',
-        inline: true,
-      },
-      {
-        name: 'Nickname Perk Opt-Out',
-        value: user.nickname_opt_out ? 'Opted Out' : 'Allowed',
-        inline: true,
-      },
-    )
+  const nickText = user.nickname_opt_out ? 'opted out' : 'allowed';
+
+  const holdLine =
+    user.locked > 0
+      ? `╰ **${available}** ready to spend  ·  **${user.locked}** on hold *(in open deals)*`
+      : `╰ **${available}** ready to spend  ·  **0** on hold`;
+
+  const lines = [
+    `💎 **${tokensText(user.balance)}** in your wallet`,
+    holdLine,
+    `╰ can spend up to **${maxSpendWithDebt}** *(balance can dip to **${cfg.DEBT_FLOOR}**)*`,
+    '',
+    `01 · **dms:** \`${dmText}\`  ·  **bonuses:** \`${bonusText}\``,
+    `02 · **nickname perk:** \`${nickText}\`  ·  **lockout:** ${
+      lockedOut && user.locked_out_until
+        ? `until ${formatDiscordTimestamp(user.locked_out_until, 'R')}`
+        : '`none`'
+    }`,
+  ];
+
+  const embed = new EmbedBuilder()
+    .setColor(lockedOut ? THEME.ALERT : THEME.SKY)
+    .setTitle('↳ ˚ your wallet ✦')
+    .setDescription(lines.join('\n'))
     .setFooter({
-      text: `Soft cap for Group Bonuses: ${cfg.SOFT_CAP} tokens (does not affect favors, bounties, or wagers).`,
+      text: `group bonuses pause at ${cfg.SOFT_CAP}+ tokens · run /favor setup to update settings`,
     });
+
+  if (avatarUrl) {
+    embed.setThumbnail(avatarUrl);
+  }
+
+  return embed;
+}
+
+export function buildHelpEmbed(
+  tab: HelpTab,
+  perks: PerkDefinition[],
+  cfg: EconomyConfig = ECONOMY,
+  botAvatarUrl?: string,
+): EmbedBuilder {
+  const embed = new EmbedBuilder().setColor(THEME.SKY);
+  if (botAvatarUrl) {
+    embed.setThumbnail(botAvatarUrl);
+  }
+
+  if (tab === 'basics') {
+    embed
+      .setTitle('↳ ˚ favor tokens guide ✦')
+      .setDescription(
+        [
+          `everyone starts with **${tokensText(cfg.JOIN_GRANT)}** 🩵`,
+          `trade them for favors, open bounties, 1v1 bets, or fun server perks.`,
+          '',
+          '**01 · essentials**',
+          '╰ `/favor setup` — test your DMs & toggle nickname perk opt-out',
+          '╰ `/favor balance` — check your wallet & spendable tokens',
+          '╰ `/favor inbox` — see and click buttons on all your open deals',
+          '',
+          '**02 · favors, bounties & bets**',
+          '╰ `/favor request` — ask a friend for a favor *(public or private)*',
+          '╰ `/favor bounty` — post an open task; first person to claim takes it',
+          '╰ `/favor wager` — challenge a friend to a 1v1 token bet',
+          '',
+          '**03 · perks, bonuses & ranks**',
+          '╰ `/favor perk` — spend tokens on server perks',
+          '╰ `/favor bonus` — nominate a friend for a +1 group bonus vote',
+          '╰ `/favor leaderboard` — check this season’s top helpers & spenders',
+        ].join('\n'),
+      )
+      .setFooter({ text: 'tap the tabs below to learn how deals, perks, and rules work' });
+    return embed;
+  }
+
+  if (tab === 'deals') {
+    embed
+      .setTitle('↳ ˚ how deals & holds work ✦')
+      .setDescription(
+        [
+          '**01 · what does "on hold" mean?**',
+          '╰ when you request a favor, post a bounty, or start a wager, your tokens are set aside so you can’t double-spend them.',
+          '╰ if it’s declined, cancelled before starting, or expires, they go right back to your wallet.',
+          '',
+          '**02 · favors & bounties flow**',
+          '╰ **1.** requestor posts it → helper accepts *(or claims bounty)*',
+          '╰ **2.** **both** people press **Confirm Start** *(within 72h)*',
+          '╰ **3.** helper finishes & presses **Mark Complete**',
+          '╰ **4.** requestor has **48h** to Confirm or Dispute *(no reply = auto-paid!)*',
+          '',
+          '**03 · 1v1 wagers**',
+          '╰ creator puts up their stake → opponent accepts and matches it',
+          '╰ either side reports the winner → the other has **48h** to Confirm or Contest',
+          '╰ winner takes the full pot!',
+          '',
+          '**04 · flaking & disputes**',
+          `╰ if a helper bails after starting, requestor can **Claim Flake** *(24h to accept or contest)*`,
+          '╰ contested deals go to a **48h group vote** *(involved people can’t vote; ties = full refund)*',
+        ].join('\n'),
+      )
+      .setFooter({ text: 'you always get a reminder before any auto-confirm fires' });
+    return embed;
+  }
+
+  if (tab === 'perks') {
+    const perkLines = perks.map((p) => {
+      const cd = p.cooldown ? `${p.cooldown.maxUses}/${p.cooldown.period}` : 'no cooldown';
+      const targetNote = p.requiresTarget ? ' · needs target' : '';
+      return `╰ \`${p.name}\` — **${tokensText(p.cost)}** *(${cd}${targetNote})*\n　 ${p.description}`;
+    });
+
+    embed
+      .setTitle('↳ ˚ perks & group bonuses ✦')
+      .setDescription(
+        [
+          '**01 · available perks** *(tokens spent here are burned!)*',
+          ...(perkLines.length > 0 ? perkLines : ['╰ _no perks configured_']),
+          '',
+          '**02 · nickname perk safety**',
+          '╰ you can opt out anytime in `/favor setup`',
+          '╰ nicknames auto-revert after **7 days**',
+          '',
+          '**03 · group bonuses (+1 token)**',
+          '╰ use `/favor bonus` to nominate someone who did something awesome for the group',
+          `╰ passes on a 48h majority vote *(needs at least **${cfg.VOTE_QUORUM}** votes)*`,
+          `╰ pauses if they already have **${cfg.SOFT_CAP}+** tokens` +
+            (cfg.BONUS_MONTHLY_CAP !== null ? ` or hit **${cfg.BONUS_MONTHLY_CAP}/month**` : ''),
+        ].join('\n'),
+      )
+      .setFooter({ text: 'perk burns count toward the Top Spender seasonal title' });
+    return embed;
+  }
+
+  embed
+    .setTitle('↳ ˚ rules & limits ✦')
+    .setDescription(
+      [
+        '**01 · wallet limits**',
+        `╰ starting wallet: **${tokensText(cfg.JOIN_GRANT)}** · zero fees, 1-for-1 trades`,
+        `╰ debt limit: you can dip down to **${cfg.DEBT_FLOOR}** for favors/wagers *(perks need non-negative tokens)*`,
+        `╰ open limit: max **${cfg.MAX_OPEN_REQUESTS}** pending requests/bounties at once`,
+        '',
+        '**02 · flake penalty**',
+        `╰ flaking pays **${tokensText(cfg.FLAKE_FINE)}** to the requestor`,
+        `╰ if you can’t afford it above **${cfg.DEBT_FLOOR}**, you get a **${cfg.FLAKE_LOCKOUT_DAYS}-day lockout** from accepting deals instead`,
+        '',
+        '**03 · privacy**',
+        '╰ private favors DM the target and show only `"Private Favor Completed - X tokens"` in `#favor-ledger`',
+        '╰ if a private favor is disputed, eligible voters can click **View Evidence** privately',
+        '',
+        '**04 · seasons & titles**',
+        '╰ **Top Helper:** 1 counted favor per pair each week *(prevents ping-pong farming)*',
+        '╰ **Top Spender:** most tokens burned on perks *(hoarding never counts)*',
+        `╰ season resets snapshot winners and reset everyone to **${tokensText(cfg.JOIN_GRANT)}**`,
+      ].join('\n'),
+    )
+    .setFooter({ text: 'weekly & monthly resets follow Asia/Manila time' });
+  return embed;
+}
+
+export function buildHelpButtons(activeTab: HelpTab): ActionRowBuilder<ButtonBuilder>[] {
+  const tabs: Array<{ id: HelpTab; label: string }> = [
+    { id: 'basics', label: 'Overview' },
+    { id: 'deals', label: 'How Deals Work' },
+    { id: 'perks', label: 'Perks & Bonuses' },
+    { id: 'rules', label: 'Rules & Limits' },
+  ];
+
+  const buttons = tabs.map((t) =>
+    new ButtonBuilder()
+      .setCustomId(buildCustomId('help', t.id))
+      .setLabel(t.label)
+      .setStyle(t.id === activeTab ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setDisabled(t.id === activeTab),
+  );
+
+  return [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)];
 }

@@ -2,6 +2,7 @@ import { TextChannel } from 'discord.js';
 import { BotContext } from './context.js';
 import { trySendDm } from './dm.js';
 import { buildTradeEmbed, buildVoteEmbed, buildWagerEmbed } from './embeds.js';
+import { buildNoticeEmbed } from './theme.js';
 import { formatDiscordTimestamp } from '../time.js';
 import { maybeRunDailyBackup } from '../services/backup.js';
 import { logger } from '../logger.js';
@@ -82,17 +83,20 @@ export async function runBackgroundTick(ctx: BotContext): Promise<void> {
     const deadlineText = formatDiscordTimestamp(rem.expires_at, 'R');
     const actionLabel =
       rem.kind === 'completion_confirm'
-        ? `Trade #${rem.target_id} will **auto-complete** ${deadlineText} unless you Confirm or Dispute.`
+        ? `trade #${rem.target_id} will **auto-complete** ${deadlineText} unless you confirm or dispute.`
         : rem.kind === 'flake_response'
-          ? `Trade #${rem.target_id} flake claim will **auto-confirm as Flaked** ${deadlineText} unless you Accept or Contest.`
-          : `Wager #${rem.target_id} reported winner will **auto-confirm** ${deadlineText} unless you Confirm or Contest.`;
+          ? `trade #${rem.target_id} flake claim will **auto-confirm** ${deadlineText} unless you accept or contest.`
+          : `wager #${rem.target_id} winner report will **auto-confirm** ${deadlineText} unless you confirm or contest.`;
 
-    const dmRes = await trySendDm(
-      ctx.client,
-      ctx.economy,
-      rem.user_id,
-      `⏰ **Reminder:** ${actionLabel} Open \`/favor inbox\` to act.`,
+    const reminderEmbed = buildNoticeEmbed(
+      'reminder · action needed',
+      `${actionLabel}\n╰ open \`/favor inbox\` to respond`,
+      'warn',
     );
+
+    const dmRes = await trySendDm(ctx.client, ctx.economy, rem.user_id, {
+      embeds: [reminderEmbed],
+    });
 
     // If DM failed and item is NOT private, gently ping in its channel without leaking any private text
     if (!dmRes.ok && !rem.is_private && rem.channel_id) {
@@ -100,7 +104,8 @@ export async function runBackgroundTick(ctx: BotContext): Promise<void> {
         const ch = await ctx.client.channels.fetch(rem.channel_id);
         if (ch && 'send' in ch) {
           await (ch as TextChannel).send({
-            content: `⏰ <@${rem.user_id}> Reminder: ${actionLabel} Use \`/favor inbox\` to respond.`,
+            content: `<@${rem.user_id}>`,
+            embeds: [reminderEmbed],
           });
         }
       } catch {

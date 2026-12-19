@@ -15,6 +15,7 @@ import { BotContext } from './discord/context.js';
 import { DiscordLedgerPoster } from './discord/ledger.js';
 import { routeInteraction } from './discord/router.js';
 import { runBackgroundTick } from './discord/tick-runner.js';
+import { syncBotAvatar } from './discord/avatar.js';
 import { deployGuildCommands } from './deploy-commands.js';
 
 dns.setDefaultResultOrder('ipv4first');
@@ -75,6 +76,8 @@ async function main(): Promise<void> {
 
   client.once(Events.ClientReady, async (readyClient) => {
     logger.info('bot_ready', { tag: readyClient.user.tag, guildId: env.guildId });
+
+    await syncBotAvatar(readyClient, db);
 
     try {
       const guild = await readyClient.guilds.fetch(env.guildId);

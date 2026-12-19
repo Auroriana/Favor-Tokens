@@ -1,12 +1,24 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { buildCustomId, parseCustomId } from '../src/discord/custom-ids.js';
 import { buildFavorCommand } from '../src/discord/command-definitions.js';
-import { buildTradeEmbed, buildVoteButtons, buildVoteEmbed } from '../src/discord/embeds.js';
+import {
+  buildBalanceEmbed,
+  buildHelpButtons,
+  buildHelpEmbed,
+  buildTradeEmbed,
+  buildVoteButtons,
+  buildVoteEmbed,
+} from '../src/discord/embeds.js';
+import { buildLeaderboardEmbed } from '../src/discord/handlers/leaderboard.js';
+import { THEME } from '../src/discord/theme.js';
 import { loadPerks, ECONOMY } from '../src/config.js';
 import { TradeRow } from '../src/services/trades.js';
 import { VoteRow } from '../src/services/votes.js';
+import { UserRow } from '../src/services/economy.js';
 
-describe('Discord custom IDs, commands, and privacy-preserving embeds', () => {
+describe('Discord custom IDs, commands, blue theme, help, and privacy-preserving embeds', () => {
   it('builds and parses persistent custom IDs cleanly', () => {
     expect(parseCustomId(buildCustomId('trade_accept', 42))).toEqual({
       prefix: 'favor',
@@ -19,10 +31,15 @@ describe('Discord custom IDs, commands, and privacy-preserving embeds', () => {
       id: '7',
       extra: 'completed',
     });
+    expect(parseCustomId(buildCustomId('help', 'deals'))).toEqual({
+      prefix: 'favor',
+      action: 'help',
+      id: 'deals',
+    });
     expect(parseCustomId('unrelated:foo:bar')).toBeNull();
   });
 
-  it('builds /favor slash command with all perks from perks.json', () => {
+  it('builds /favor slash command with help and all perks from perks.json', () => {
     const perks = loadPerks();
     const cmd = buildFavorCommand(perks).toJSON();
     expect(cmd.name).toBe('favor');
@@ -38,10 +55,61 @@ describe('Discord custom IDs, commands, and privacy-preserving embeds', () => {
         'balance',
         'leaderboard',
         'setup',
+        'help',
         'season-reset',
         'admin-audit',
       ]),
     );
+  });
+
+  it('uses plain-English wallet wording in /favor balance (no Escrow jargon) and blue theme', () => {
+    const user: UserRow = {
+      user_id: 'u1',
+      balance: 5,
+      locked: 2,
+      dm_status: 'enabled',
+      nickname_opt_out: 0,
+      locked_out_until: null,
+      archived: 0,
+      archived_at: null,
+      joined_season_id: 1,
+      created_at: 1000,
+      updated_at: 1000,
+    };
+
+    const json = buildBalanceEmbed(user, 1, 2000, ECONOMY).toJSON();
+    expect(json.color).toBe(THEME.SKY);
+    const fullText = JSON.stringify(json);
+    expect(fullText.toLowerCase()).not.toContain('escrow');
+    expect(fullText).toContain('on hold');
+    expect(fullText).toContain('ready to spend');
+    expect(fullText).toContain('1/2 this month');
+  });
+
+  it('builds interactive /favor help embeds for all 4 tabs and modern blue leaderboard', () => {
+    const perks = loadPerks();
+    for (const tab of ['basics', 'deals', 'perks', 'rules'] as const) {
+      const embed = buildHelpEmbed(tab, perks, ECONOMY).toJSON();
+      expect(embed.color).toBe(THEME.SKY);
+      expect(embed.description).toBeTruthy();
+      const rows = buildHelpButtons(tab);
+      expect(rows[0]!.components).toHaveLength(4);
+    }
+
+    const emptyLb = buildLeaderboardEmbed({
+      seasonId: 1,
+      stats: [],
+      mostFavorsWinners: [],
+      mostBurnedWinners: [],
+    }).toJSON();
+    expect(emptyLb.color).toBe(THEME.SKY);
+    expect(emptyLb.description).toContain('top helper');
+    expect(emptyLb.description).toContain('top spender');
+    expect(emptyLb.description).toContain('up for grabs');
+
+    // Verify bundled modern bot avatar exists
+    const avatarPath = path.resolve(process.cwd(), 'assets', 'bot-avatar.png');
+    expect(fs.existsSync(avatarPath)).toBe(true);
   });
 
   it('never leaks private favor text or parties in public dispute vote embeds, and includes View Evidence button', () => {

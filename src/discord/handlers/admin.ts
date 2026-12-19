@@ -14,21 +14,22 @@ import { getCurrentSeasonId } from '../../db/database.js';
 import { SeasonService, SeasonResetBlockers } from '../../services/season.js';
 import { AuditService } from '../../services/audit.js';
 import { LeaderboardService } from '../../services/leaderboard.js';
+import { buildNoticeEmbed, THEME, tokensText } from '../theme.js';
 import { logger } from '../../logger.js';
 
 function formatBlockersList(blockers: SeasonResetBlockers): string {
   const lines: string[] = [];
   for (const t of blockers.trades) {
-    const label = t.is_private === 1 ? `Private Favor #${t.id}` : `${t.kind === 'bounty' ? 'Bounty' : 'Favor'} #${t.id}`;
-    lines.push(`• ${label} — \`${t.status}\``);
+    const label = t.is_private === 1 ? `private favor #${t.id}` : `${t.kind === 'bounty' ? 'bounty' : 'favor'} #${t.id}`;
+    lines.push(`╰ ${label} — \`${t.status}\``);
   }
   for (const w of blockers.wagers) {
-    lines.push(`• Wager #${w.id} — \`${w.status}\``);
+    lines.push(`╰ wager #${w.id} — \`${w.status}\``);
   }
   for (const v of blockers.votes) {
-    lines.push(`• Vote #${v.id} (${v.vote_type}) — \`${v.status}\``);
+    lines.push(`╰ vote #${v.id} (${v.vote_type}) — \`${v.status}\``);
   }
-  return lines.slice(0, 25).join('\n') + (lines.length > 25 ? `\n...and ${lines.length - 25} more.` : '');
+  return lines.slice(0, 25).join('\n') + (lines.length > 25 ? `\n╰ ...and ${lines.length - 25} more` : '');
 }
 
 function checkAdmin(interaction: ChatInputCommandInteraction | ButtonInteraction, ctx: BotContext): boolean {
@@ -42,7 +43,7 @@ export async function handleSeasonResetCommand(
 ): Promise<void> {
   if (!checkAdmin(interaction, ctx)) {
     await interaction.reply({
-      content: 'Only members with the configured Admin role can run `/favor season-reset`.',
+      embeds: [buildNoticeEmbed('admin only', 'only members with the Admin role can run `/favor season-reset`.', 'error')],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -52,9 +53,13 @@ export async function handleSeasonResetCommand(
   const blockers = seasonService.getBlockers();
   if (blockers.trades.length > 0 || blockers.wagers.length > 0 || blockers.votes.length > 0) {
     await interaction.reply({
-      content:
-        `Cannot reset season while non-terminal trades, wagers, or open votes exist:\n` +
-        formatBlockersList(blockers),
+      embeds: [
+        buildNoticeEmbed(
+          'reset blocked · open items remaining',
+          `finish or cancel these before resetting the season:\n\n${formatBlockersList(blockers)}`,
+          'warn',
+        ),
+      ],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -65,26 +70,32 @@ export async function handleSeasonResetCommand(
   const favorsWinners =
     lb.mostFavorsWinners.length > 0
       ? lb.mostFavorsWinners.map((w) => `<@${w.userId}> (${w.favorsCompletedCapped})`).join(', ')
-      : 'None';
+      : '_none_';
   const burnWinners =
     lb.mostBurnedWinners.length > 0
       ? lb.mostBurnedWinners.map((w) => `<@${w.userId}> (${w.tokensBurned})`).join(', ')
-      : 'None';
+      : '_none_';
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(buildCustomId('reset_step1', seasonId))
-      .setLabel(`Confirm Season ${seasonId} Reset (Step 1/2)`)
+      .setLabel(`Confirm Season ${seasonId} Reset (1/2)`)
       .setStyle(ButtonStyle.Primary),
   );
 
   await interaction.reply({
-    content:
-      `**Season ${seasonId} Reset Preview**\n` +
-      `• Most Favors Completed: ${favorsWinners}\n` +
-      `• Most Tokens Burned: ${burnWinners}\n\n` +
-      `This will snapshot all active members' stats & balances, reset balances to **${ctx.cfg.JOIN_GRANT}**, clear all locks/lockouts, and advance to **Season ${seasonId + 1}**.\n` +
-      `Click below to proceed to final confirmation.`,
+    embeds: [
+      buildNoticeEmbed(
+        `season ${seasonId} reset preview`,
+        [
+          `💎 **top helper:** ${favorsWinners}`,
+          `🫧 **top spender:** ${burnWinners}`,
+          '',
+          `╰ snapshots all stats & wallets, resets everyone to **${tokensText(ctx.cfg.JOIN_GRANT)}**, clears lockouts, and starts **season ${seasonId + 1}**.`,
+        ].join('\n'),
+        'info',
+      ),
+    ],
     components: [row],
     flags: MessageFlags.Ephemeral,
   });
@@ -98,7 +109,7 @@ export async function handleSeasonResetButton(
 ): Promise<void> {
   if (!checkAdmin(interaction, ctx)) {
     await interaction.reply({
-      content: 'Admin role required.',
+      embeds: [buildNoticeEmbed('admin only', 'admin role required.', 'error')],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -110,7 +121,13 @@ export async function handleSeasonResetButton(
     const currentSeason = getCurrentSeasonId(ctx.db);
     if (currentSeason !== seasonId) {
       await interaction.update({
-        content: `Season ${seasonId} has already been reset (current season is ${currentSeason}).`,
+        embeds: [
+          buildNoticeEmbed(
+            'already reset',
+            `season ${seasonId} was already reset (current season is **${currentSeason}**).`,
+            'info',
+          ),
+        ],
         components: [],
       });
       return;
@@ -118,7 +135,13 @@ export async function handleSeasonResetButton(
     const blockers = seasonService.getBlockers();
     if (blockers.trades.length > 0 || blockers.wagers.length > 0 || blockers.votes.length > 0) {
       await interaction.update({
-        content: `Reset blocked — open items appeared:\n${formatBlockersList(blockers)}`,
+        embeds: [
+          buildNoticeEmbed(
+            'reset blocked',
+            `open items appeared:\n\n${formatBlockersList(blockers)}`,
+            'warn',
+          ),
+        ],
         components: [],
       });
       return;
@@ -127,13 +150,17 @@ export async function handleSeasonResetButton(
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId(buildCustomId('reset_step2', seasonId))
-        .setLabel(`FINAL CONFIRM: Reset Season ${seasonId} → ${seasonId + 1}`)
+        .setLabel(`FINAL CONFIRM: Season ${seasonId} → ${seasonId + 1}`)
         .setStyle(ButtonStyle.Danger),
     );
     await interaction.update({
-      content:
-        `⚠️ **FINAL CONFIRMATION (Step 2/2)**\n` +
-        `Click the red button below to finalize **Season ${seasonId}**, snapshot stats, reset all active balances to **${ctx.cfg.JOIN_GRANT}**, and announce winners in the ledger.`,
+      embeds: [
+        buildNoticeEmbed(
+          'final confirmation (2/2)',
+          `tap below to finalize **season ${seasonId}**, snapshot stats, reset everyone to **${tokensText(ctx.cfg.JOIN_GRANT)}**, and announce winners in \`#favor-ledger\`.`,
+          'warn',
+        ),
+      ],
       components: [row],
     });
     return;
@@ -143,7 +170,13 @@ export async function handleSeasonResetButton(
   const res = seasonService.executeSeasonReset(seasonId);
   if (!res.ok) {
     await interaction.update({
-      content: `Reset refused — non-terminal items exist:\n${formatBlockersList(res.blockers)}`,
+      embeds: [
+        buildNoticeEmbed(
+          'reset refused',
+          `open items exist:\n\n${formatBlockersList(res.blockers)}`,
+          'warn',
+        ),
+      ],
       components: [],
     });
     return;
@@ -151,7 +184,13 @@ export async function handleSeasonResetButton(
 
   if (res.alreadyReset) {
     await interaction.update({
-      content: `Season ${seasonId} was already reset (idempotent no-op; current season is ${res.currentSeasonId}).`,
+      embeds: [
+        buildNoticeEmbed(
+          'already reset',
+          `season ${seasonId} was already reset (idempotent no-op · current season: **${res.currentSeasonId}**).`,
+          'info',
+        ),
+      ],
       components: [],
     });
     return;
@@ -169,28 +208,35 @@ export async function handleSeasonResetButton(
       ? res.leaderboard.mostFavorsWinners
           .map(
             (w) =>
-              `<@${w.userId}> (${w.favorsCompletedCapped} pair-capped favors, ${w.uniqueRequestors} unique requestors)`,
+              `<@${w.userId}> (**${w.favorsCompletedCapped}** favors, ${w.uniqueRequestors} friends)`,
           )
           .join(', ')
-      : 'No winner';
+      : '_no winner_';
 
   const burnText =
     res.leaderboard.mostBurnedWinners.length > 0
       ? res.leaderboard.mostBurnedWinners
-          .map((w) => `<@${w.userId}> (${w.tokensBurned} tokens burned)`)
+          .map((w) => `<@${w.userId}> (**${w.tokensBurned}** burned)`)
           .join(', ')
-      : 'No winner';
+      : '_no winner_';
 
-  const announcement =
-    `🎉 **Season ${res.oldSeasonId} Complete — Welcome to Season ${res.newSeasonId}!**\n` +
-    `🏆 **Most Favors Completed:** ${favorsText}\n` +
-    `🔥 **Most Tokens Burned:** ${burnText}\n` +
-    `All ${res.resetUserCount} active member(s) have been reset to **${ctx.cfg.JOIN_GRANT}** tokens (locks and lockouts cleared).`;
+  const announcement = [
+    `✦ **Season ${res.oldSeasonId} Wrapped — Welcome to Season ${res.newSeasonId}!** 🩵`,
+    `╰ 💎 **Top Helper:** ${favorsText}`,
+    `╰ 🫧 **Top Spender:** ${burnText}`,
+    `All ${res.resetUserCount} active member(s) have been reset to **${tokensText(ctx.cfg.JOIN_GRANT)}**.`,
+  ].join('\n');
 
   await ctx.ledger?.postSeasonReset(announcement);
 
   await interaction.update({
-    content: `Season ${res.oldSeasonId} reset complete! ${res.resetUserCount} member(s) reset to ${ctx.cfg.JOIN_GRANT} tokens. Winners announced in the ledger.`,
+    embeds: [
+      buildNoticeEmbed(
+        `season ${res.oldSeasonId} reset complete`,
+        `${res.resetUserCount} member(s) reset to **${tokensText(ctx.cfg.JOIN_GRANT)}** · winners announced in \`#favor-ledger\`.`,
+        'success',
+      ),
+    ],
     components: [],
   });
 }
@@ -201,7 +247,7 @@ export async function handleAdminAuditCommand(
 ): Promise<void> {
   if (!checkAdmin(interaction, ctx)) {
     await interaction.reply({
-      content: 'Only members with the configured Admin role can run `/favor admin-audit`.',
+      embeds: [buildNoticeEmbed('admin only', 'only members with the Admin role can run `/favor admin-audit`.', 'error')],
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -210,11 +256,11 @@ export async function handleAdminAuditCommand(
   const audit = new AuditService(ctx.db, ctx.economy).runAudit();
 
   const consistencyText = audit.consistency.ok
-    ? `✅ OK (${audit.consistency.checkedUsers} users verified against ledger_events & active escrows)`
-    : `❌ ${audit.consistency.issues.length} issue(s):\n` +
+    ? `✓ ok (${audit.consistency.checkedUsers} users verified)`
+    : `✕ ${audit.consistency.issues.length} issue(s):\n` +
       audit.consistency.issues
         .slice(0, 10)
-        .map((i) => `• <@${i.userId}> ${i.kind}: expected ${i.expected}, actual ${i.actual}`)
+        .map((i) => `╰ <@${i.userId}> ${i.kind}: expected ${i.expected}, actual ${i.actual}`)
         .join('\n');
 
   const pairText =
@@ -223,39 +269,49 @@ export async function handleAdminAuditCommand(
           .slice(0, 10)
           .map(
             (p) =>
-              `• <@${p.userA}> ↔ <@${p.userB}>: ${p.aToBCount}/${p.bToACount} trades, ${p.tokensAToB}/${p.tokensBToA} tokens (net Δ=${p.netTransfer}${p.isNetZero ? ' **NET-ZERO**' : ''})`,
+              `╰ <@${p.userA}> ↔ <@${p.userB}>: ${p.aToBCount}/${p.bToACount} deals, ${p.tokensAToB}/${p.tokensBToA} tokens (net Δ=${p.netTransfer}${p.isNetZero ? ' **NET-ZERO**' : ''})`,
           )
           .join('\n')
-      : 'None detected.';
+      : '╰ none detected';
 
   const unusualText =
     audit.unusualTitleActivity.length > 0
       ? audit.unusualTitleActivity
           .slice(0, 10)
-          .map((f) => `• [${f.kind}] ${f.detail}`)
+          .map((f) => `╰ [${f.kind}] ${f.detail}`)
           .join('\n')
-      : 'None detected.';
+      : '╰ none detected';
 
   const t = audit.telemetry;
   const avgTtaMin =
-    t.avgTimeToAcceptMs !== null ? `${(t.avgTimeToAcceptMs / 60_000).toFixed(1)} min` : 'N/A';
+    t.avgTimeToAcceptMs !== null ? `${(t.avgTimeToAcceptMs / 60_000).toFixed(1)} min` : 'n/a';
 
-  const telemetryText =
-    `Trades by state: \`${JSON.stringify(t.tradeCounts)}\`\n` +
-    `Wagers by state: \`${JSON.stringify(t.wagerCounts)}\`\n` +
-    `Perk burns: **${t.perkBurnsTotal}** | Bonus mints: **${t.bonusMintsTotal}**\n` +
-    `Avg time-to-accept: **${avgTtaMin}** | Dispute rate: **${(t.disputeRate * 100).toFixed(1)}%** | Daily snapshots: **${t.dailySnapshotDays}** day(s)`;
+  const telemetryText = [
+    `╰ trades: \`${JSON.stringify(t.tradeCounts)}\``,
+    `╰ wagers: \`${JSON.stringify(t.wagerCounts)}\``,
+    `╰ perk burns: **${t.perkBurnsTotal}** · bonus mints: **${t.bonusMintsTotal}**`,
+    `╰ avg accept time: **${avgTtaMin}** · dispute rate: **${(t.disputeRate * 100).toFixed(1)}%** · snapshots: **${t.dailySnapshotDays}d**`,
+  ].join('\n');
 
   const embed = new EmbedBuilder()
-    .setTitle(`Admin Audit — Season ${audit.seasonId} (Private)`)
-    .setColor(audit.consistency.ok ? 0x2ecc71 : 0xe74c3c)
-    .addFields(
-      { name: 'Ledger Consistency', value: consistencyText },
-      { name: 'Reciprocal / Net-Zero Pairs', value: pairText },
-      { name: 'Unusual Title Activity', value: unusualText },
-      { name: 'Season 2 Telemetry', value: telemetryText },
+    .setTitle(`↳ ˚ admin audit · season ${audit.seasonId} ✦`)
+    .setColor(audit.consistency.ok ? THEME.SKY : THEME.ALERT)
+    .setDescription(
+      [
+        '**01 · ledger consistency**',
+        `╰ ${consistencyText}`,
+        '',
+        '**02 · reciprocal / net-zero pairs**',
+        pairText,
+        '',
+        '**03 · unusual title activity**',
+        unusualText,
+        '',
+        '**04 · season 2 telemetry**',
+        telemetryText,
+      ].join('\n'),
     )
-    .setFooter({ text: 'Ephemeral admin-only view. Anomalies are never posted publicly.' });
+    .setFooter({ text: 'private admin view · never posted publicly' });
 
   await interaction.reply({
     embeds: [embed],
